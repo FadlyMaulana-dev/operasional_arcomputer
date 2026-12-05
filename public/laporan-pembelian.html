@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Pembelian — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('laporan-pembelian');</script>
+</head>
+<body onload="RBAC.injectSidebar('laporan-pembelian'); RBAC.injectTopbar(); LaporanPembelian.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Lap. Pembelian</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Laporan Pembelian</h1><p>Rekapitulasi total pengeluaran belanja barang ke supplier.</p></div>
+        </div>
+
+        <div class="stats-grid anim-2">
+            <div class="stat-card violet"><div class="stat-icon-wrap bg-violet">🛒</div><div class="stat-label">Total Pengeluaran</div><div class="stat-value" id="totBeli">Rp 0</div></div>
+            <div class="stat-card blue"><div class="stat-icon-wrap bg-blue">📦</div><div class="stat-label">Total Transaksi</div><div class="stat-value" id="totTrx">0</div></div>
+        </div>
+
+        <div class="card anim-3" style="margin-top:20px">
+            <div class="card-table-header"><div><div class="card-title">📄 Rincian Pembelian</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>Tgl. Pembelian</th><th>ID Transaksi</th><th>Supplier</th><th>Subtotal</th></tr></thead>
+                <tbody id="tbl-lap"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const LaporanPembelian = {
+    async init() {
+        const data = await API.get('/pembelian');
+        const sorted = data.sort((a,b) => new Date(b.tanggal_pembelian) - new Date(a.tanggal_pembelian));
+        let sum = 0;
+        sorted.forEach(p => sum += parseFloat(p.total_pembelian||0));
+
+        document.getElementById('totBeli').textContent = API.formatRupiah(sum);
+        document.getElementById('totTrx').textContent = sorted.length;
+
+        API.renderTable('tbl-lap', sorted, [
+            { key: 'tanggal_pembelian', label: 'Tgl.' },
+            { key: 'id_pembelian',      label: 'ID Transaksi' },
+            { key: 'supplier',          label: 'Supplier', format: (v, r) => r.supplier?.nama_supplier || r.id_supplier || '-' },
+            { key: 'total_pembelian',   label: 'Subtotal', format: v => `<span style="color:var(--violet);font-weight:600">${API.formatRupiah(v)}</span>` },
+        ]);
+    }
+};
+</script>
+</body>
+</html>

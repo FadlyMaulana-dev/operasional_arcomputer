@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kategori Barang — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('kategori');</script>
+</head>
+<body onload="RBAC.injectSidebar('kategori'); RBAC.injectTopbar(); KategoriPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Kategori Barang</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Kategori Barang</h1><p>Kelola klasifikasi dan jenis barang inventory.</p></div>
+            <button class="btn btn-primary" id="btnTambahKategori">+ Kategori Baru</button>
+        </div>
+
+        <div class="card anim-2">
+            <div class="card-table-header"><div><div class="card-title">📁 Daftar Kategori</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>ID</th><th>Nama Kategori</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-kategori"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const KategoriPage = {
+    async render() {
+        const data = await API.get('/kategori');
+        API.renderTable('tbl-kategori', data, [
+            { key: 'id_kategori', label: 'ID' },
+            { key: 'nama_kategori', label: 'Nama Kategori', format: v => `<span style="font-weight:600">${v}</span>` }
+        ], [
+            { label: 'Edit', action: 'edit' },
+            { label: 'Hapus', action: 'hapus', style: 'color:var(--rose)' }
+        ]);
+    },
+
+    openForm(existing = null) {
+        UI.showModal(existing ? '✏️ Edit Kategori' : '📁 Tambah Kategori',
+            `<div class="form-group"><label class="form-label">Nama Kategori</label>
+             <input type="text" class="form-control" name="nama_kategori" value="${existing?.nama_kategori||''}"></div>`,
+            'Simpan', async () => {
+                const f = UI.getFormData();
+                if (!f.nama_kategori) { alert('Nama wajib diisi!'); return false; }
+                if (existing) await API.put('/kategori/' + existing.id_kategori, f);
+                else await API.post('/kategori', f);
+                this.render();
+            }
+        );
+    },
+
+    async init() {
+        this.render();
+        document.getElementById('btnTambahKategori').onclick = () => this.openForm();
+        document.getElementById('tbl-kategori').addEventListener('click', async e => {
+            const btn = e.target.closest('.arc-action');
+            if (!btn) return;
+            const id = btn.dataset.id;
+            if (btn.dataset.action === 'edit') {
+                const data = await API.get('/kategori');
+                const rec = data.find(k => k.id_kategori == id);
+                if (rec) this.openForm(rec);
+            } else if (btn.dataset.action === 'hapus') {
+                UI.showConfirm('Hapus kategori ini?', async () => {
+                    await API.delete('/kategori/' + id);
+                    this.render();
+                });
+            }
+        });
+    }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pengguna & Kontak — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+    <div class="sidebar-header">
+        <div class="brand">
+            <div class="brand-icon">🖥️</div>
+            <div class="brand-text"><h2>AR COMPUTER</h2><span>Operational System</span></div>
+        </div>
+    </div>
+    <div class="sidebar-user">
+        <div class="sidebar-user-avatar">A</div>
+        <div class="sidebar-user-info"><p>Admin Utama</p><span>Pemilik Sistem</span></div>
+    </div>
+    <nav class="sidebar-nav">
+        <a href="index.html" class="nav-link"><span class="nav-link-icon">📈</span> Dashboard</a>
+        <div class="nav-section-label">Master Data</div>
+        <a href="users.html" class="nav-link active"><span class="nav-link-icon">👥</span> Pengguna <span class="nav-link-arrow">›</span></a>
+        <a href="#supplier" class="nav-link active"><span class="nav-link-icon">🏢</span> Supplier <span class="nav-link-arrow">›</span></a>
+        <a href="#pelanggan" class="nav-link active"><span class="nav-link-icon">👤</span> Pelanggan <span class="nav-link-arrow">›</span></a>
+        <a href="inventory.html#kategori" class="nav-link"><span class="nav-link-icon">📁</span> Kategori Barang <span class="nav-link-arrow">›</span></a>
+        <a href="inventory.html" class="nav-link"><span class="nav-link-icon">📦</span> Barang <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Transaksi</div>
+        <a href="transactions.html" class="nav-link"><span class="nav-link-icon">💰</span> Penjualan <span class="nav-link-arrow">›</span></a>
+        <a href="transactions.html#pembelian" class="nav-link"><span class="nav-link-icon">🛒</span> Pembelian <span class="nav-link-arrow">›</span></a>
+        <a href="transactions.html#servis" class="nav-link"><span class="nav-link-icon">🔧</span> Servis <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Inventory</div>
+        <a href="inventory.html#mutasi" class="nav-link"><span class="nav-link-icon">🔄</span> Mutasi Stok <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Laporan</div>
+        <a href="#" class="nav-link"><span class="nav-link-icon">📄</span> Laporan Penjualan <span class="nav-link-arrow">›</span></a>
+    </nav>
+    <div class="sidebar-footer">
+        <a href="#" class="nav-link"><span class="nav-link-icon">⚙️</span> Pengaturan</a>
+        <a href="login.html" class="nav-link" style="color:#f87171"><span class="nav-link-icon">🚪</span> Keluar</a>
+    </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb">
+                <a href="index.html" style="color:var(--text-secondary)">Dashboard</a>
+                <span class="breadcrumb-sep">›</span>
+                <span class="topbar-title">Master Data</span>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user">
+                <div class="topbar-avatar">A</div>
+                <div class="topbar-user-info"><p>Admin Utama</p><span>Pemilik</span></div>
+                <span style="color:var(--text-tertiary);font-size:0.7rem;margin-left:4px">▼</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div>
+                <h1>Pengguna & Kontak</h1>
+                <p>Kelola akun pengguna, data supplier, dan daftar pelanggan.</p>
+            </div>
+        </div>
+
+        <!-- Role Info Cards -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px" class="anim-2">
+            <div style="background:linear-gradient(135deg,#0B1120,#1e293b);border-radius:var(--radius-xl);padding:28px;color:white;position:relative;overflow:hidden">
+                <div style="position:absolute;top:-30px;right:-30px;width:120px;height:120px;border-radius:50%;background:linear-gradient(135deg,rgba(59,130,246,0.3),transparent)"></div>
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+                    <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--blue),var(--indigo));display:flex;align-items:center;justify-content:center;font-size:1.4rem;box-shadow:0 8px 20px rgba(59,130,246,0.4)">👑</div>
+                    <div>
+                        <div style="font-size:1.1rem;font-weight:800">Pemilik</div>
+                        <div style="font-size:0.75rem;color:#64748b">Full System Access</div>
+                    </div>
+                </div>
+                <p style="color:#94a3b8;font-size:0.85rem;line-height:1.7">Akses penuh ke seluruh modul sistem. Dapat melihat laporan, mengubah konfigurasi, dan mengelola semua pengguna.</p>
+                <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap">
+                    <span style="background:rgba(59,130,246,0.2);color:#93c5fd;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Dashboard</span>
+                    <span style="background:rgba(59,130,246,0.2);color:#93c5fd;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Laporan</span>
+                    <span style="background:rgba(59,130,246,0.2);color:#93c5fd;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Pengaturan</span>
+                    <span style="background:rgba(59,130,246,0.2);color:#93c5fd;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Transaksi</span>
+                </div>
+            </div>
+            <div style="background:linear-gradient(135deg,#064e3b,#065f46);border-radius:var(--radius-xl);padding:28px;color:white;position:relative;overflow:hidden">
+                <div style="position:absolute;top:-30px;right:-30px;width:120px;height:120px;border-radius:50%;background:linear-gradient(135deg,rgba(16,185,129,0.3),transparent)"></div>
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+                    <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--emerald),#0891b2);display:flex;align-items:center;justify-content:center;font-size:1.4rem;box-shadow:0 8px 20px rgba(16,185,129,0.4)">📦</div>
+                    <div>
+                        <div style="font-size:1.1rem;font-weight:800">Gudang</div>
+                        <div style="font-size:0.75rem;color:#6ee7b7">Operational Access</div>
+                    </div>
+                </div>
+                <p style="color:#6ee7b7;font-size:0.85rem;line-height:1.7">Akses terbatas untuk operasional stok. Dapat mencatat transaksi barang masuk/keluar, mutasi stok, dan update data barang.</p>
+                <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap">
+                    <span style="background:rgba(16,185,129,0.2);color:#6ee7b7;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Inventory</span>
+                    <span style="background:rgba(16,185,129,0.2);color:#6ee7b7;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Mutasi Stok</span>
+                    <span style="background:rgba(16,185,129,0.2);color:#6ee7b7;padding:4px 12px;border-radius:6px;font-size:0.7rem;font-weight:700">Pembelian</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pengguna Table -->
+        <div class="card anim-3" style="margin-bottom:20px">
+            <div class="card-table-header">
+                <div>
+                    <div class="card-title">👥 Akun Pengguna Sistem</div>
+                    <div class="card-sub">Kelola akses login berdasarkan role</div>
+                </div>
+                <button class="btn btn-primary" style="padding:8px 16px;font-size:0.8rem">+ Tambah Pengguna</button>
+            </div>
+            <div class="card-table-body">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Username</th><th>Role</th><th>Hak Akses</th><th>Terakhir Login</th><th>Status</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">USR-001</td>
+                            <td><div style="display:flex;align-items:center;gap:10px"><div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--blue),var(--indigo));display:flex;align-items:center;justify-content:center;color:white;font-size:0.8rem;font-weight:700">A</div>admin_ar</div></td>
+                            <td><span class="status-pill" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);color:var(--blue)">👑 Pemilik</span></td>
+                            <td>Monitoring & Keputusan</td>
+                            <td style="color:var(--text-secondary)">10 Jun 2026, 08:00</td>
+                            <td><span class="status-pill pill-success">Aktif</span></td>
+                            <td><div style="display:flex;gap:6px"><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">Edit</button><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem;color:var(--rose)">Hapus</button></div></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">USR-002</td>
+                            <td><div style="display:flex;align-items:center;gap:10px"><div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--emerald),#0891b2);display:flex;align-items:center;justify-content:center;color:white;font-size:0.8rem;font-weight:700">G</div>gudang_atox</div></td>
+                            <td><span class="status-pill" style="background:var(--emerald-light);color:var(--emerald)">📦 Gudang</span></td>
+                            <td>Operasional Stok</td>
+                            <td style="color:var(--text-secondary)">10 Jun 2026, 09:15</td>
+                            <td><span class="status-pill pill-success">Aktif</span></td>
+                            <td><div style="display:flex;gap:6px"><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">Edit</button><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem;color:var(--rose)">Hapus</button></div></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Supplier & Pelanggan Row -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px" class="anim-4">
+            <!-- Supplier -->
+            <div id="supplier" class="card" style="scroll-margin-top:24px">
+                <div class="card-table-header">
+                    <div>
+                        <div class="card-title">🏢 Data Supplier</div>
+                        <div class="card-sub">Vendor & mitra pemasok barang</div>
+                    </div>
+                    <button class="btn btn-primary" style="padding:8px 14px;font-size:0.78rem">+ Tambah</button>
+                </div>
+                <div class="card-table-body">
+                    <table>
+                        <thead>
+                            <tr><th>Nama Supplier</th><th>No. HP</th><th>Kota</th><th>Aksi</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><div style="font-weight:700">PT. Indodata Prima</div><div style="font-size:0.72rem;color:var(--text-tertiary)">indodata@email.com</div></td>
+                                <td>0812-3456-7890</td>
+                                <td>Jakarta</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Edit</button></td>
+                            </tr>
+                            <tr>
+                                <td><div style="font-weight:700">CV. Global Tech</div><div style="font-size:0.72rem;color:var(--text-tertiary)">globaltech@email.com</div></td>
+                                <td>0821-9988-7766</td>
+                                <td>Bandung</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Edit</button></td>
+                            </tr>
+                            <tr>
+                                <td><div style="font-weight:700">Toko Komputer Maju</div><div style="font-size:0.72rem;color:var(--text-tertiary)">tkmaju@email.com</div></td>
+                                <td>0853-1122-3344</td>
+                                <td>Surabaya</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Edit</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer"><button class="btn-ghost">Lihat Semua Supplier →</button></div>
+            </div>
+
+            <!-- Pelanggan -->
+            <div id="pelanggan" class="card" style="scroll-margin-top:24px">
+                <div class="card-table-header">
+                    <div>
+                        <div class="card-title">👤 Data Pelanggan</div>
+                        <div class="card-sub">Database customer yang terdaftar</div>
+                    </div>
+                    <button class="btn btn-primary" style="padding:8px 14px;font-size:0.78rem">+ Tambah</button>
+                </div>
+                <div class="card-table-body">
+                    <table>
+                        <thead>
+                            <tr><th>Nama Pelanggan</th><th>No. HP</th><th>Total Transaksi</th><th>Aksi</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><div style="font-weight:700">Andi Wijaya</div><div style="font-size:0.72rem;color:var(--text-tertiary)">Pelanggan Setia</div></td>
+                                <td>0812-1111-2222</td>
+                                <td style="font-weight:700;color:var(--emerald)">Rp 14.5M</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Detail</button></td>
+                            </tr>
+                            <tr>
+                                <td><div style="font-weight:700">Budi Santoso</div><div style="font-size:0.72rem;color:var(--text-tertiary)">Pelanggan Reguler</div></td>
+                                <td>0856-3333-4444</td>
+                                <td style="font-weight:700;color:var(--emerald)">Rp 6.2M</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Detail</button></td>
+                            </tr>
+                            <tr>
+                                <td><div style="font-weight:700">Citra Komputer</div><div style="font-size:0.72rem;color:var(--text-tertiary)">Pelanggan Korporat</div></td>
+                                <td>0878-5555-6666</td>
+                                <td style="font-weight:700;color:var(--emerald)">Rp 32.8M</td>
+                                <td><button class="btn-ghost" style="padding:4px 12px;font-size:0.75rem">Detail</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer"><button class="btn-ghost">Lihat Semua Pelanggan →</button></div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="page-footer">
+        <div>© 2026 <strong>AR Computer</strong>. All rights reserved.</div>
+        <div class="footer-status"><span class="status-dot" style="background:var(--emerald)"></span> Sistem Aktif — v1.0.0</div>
+    </footer>
+</div>
+</body>
+</html>

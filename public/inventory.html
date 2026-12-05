@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('barang');</script>
+</head>
+<body onload="RBAC.injectSidebar('barang'); RBAC.injectTopbar(); InventoryPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Inventory</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Manajemen Inventory</h1><p>Kelola barang, kategori, dan stok.</p></div>
+            <button class="btn btn-primary" id="btnTambahBarang">+ Tambah Barang</button>
+        </div>
+
+        <div class="stats-grid anim-2" style="grid-template-columns:repeat(3,1fr)">
+            <div class="stat-card blue"><div class="stat-icon-wrap bg-blue">📦</div><div class="stat-label">Total SKU</div><div class="stat-value" id="statSku">0</div></div>
+            <div class="stat-card amber"><div class="stat-icon-wrap bg-amber">⚡</div><div class="stat-label">Stok Kritis (≤5)</div><div class="stat-value" id="statKritis" style="color:var(--amber)">0</div></div>
+            <div class="stat-card emerald"><div class="stat-icon-wrap bg-emerald">🏷️</div><div class="stat-label">Total Kategori</div><div class="stat-value" id="statKategori">0</div></div>
+        </div>
+
+        <div class="card anim-3" style="margin:20px 0">
+            <div class="card-table-header">
+                <div><div class="card-title">📁 Kategori Barang</div></div>
+                <button class="btn btn-primary" style="font-size:0.8rem;padding:8px 16px" id="btnTambahKategori">+ Kategori Baru</button>
+            </div>
+            <div id="kategori-container" style="padding:16px;display:flex;gap:10px;flex-wrap:wrap;"></div>
+        </div>
+
+        <div class="card anim-4">
+            <div class="card-table-header"><div><div class="card-title">📦 Daftar Barang & Stok</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>ID</th><th>Nama Barang</th><th>Kategori</th><th>Harga Beli</th><th>Harga Jual</th><th>Stok Gudang</th><th>Stok Toko</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-barang"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="ui.js"></script>
+<script src="api.js"></script>
+<script>
+const InventoryPage = {
+    kategoriList: [],
+
+    async updateStats(barang) {
+        const kat = await API.get('/kategori');
+        document.getElementById('statSku').textContent     = barang.length;
+        document.getElementById('statKritis').textContent  = barang.filter(b => parseInt(b.total_stok||0) <= 5).length;
+        document.getElementById('statKategori').textContent = kat.length;
+    },
+
+    async renderKategori() {
+        this.kategoriList = await API.get('/kategori');
+        const container = document.getElementById('kategori-container');
+        container.innerHTML = '';
+        if (!this.kategoriList.length) {
+            container.innerHTML = '<span style="color:var(--text-tertiary);font-size:0.9rem">Belum ada kategori.</span>';
+            return;
+        }
+        this.kategoriList.forEach(k => {
+            const wrap = document.createElement('div');
+            wrap.style = 'display:flex;align-items:center;gap:6px';
+            wrap.innerHTML = `
+                <span class="status-pill" style="background:#e0f2fe;color:#0369a1;padding:8px 14px;font-size:14px">${k.nama_kategori}</span>
+                <button class="btn-ghost" style="padding:4px 8px;font-size:0.75rem" onclick="InventoryPage.editKategori('${k.id_kategori}','${k.nama_kategori}')">✏️</button>
+                <button class="btn-ghost" style="padding:4px 8px;font-size:0.75rem;color:var(--rose)" onclick="InventoryPage.hapusKategori('${k.id_kategori}')">✕</button>`;
+            container.appendChild(wrap);
+        });
+    },
+
+    editKategori(id, nama) {
+        UI.showModal('✏️ Rename Kategori',
+            `<div class="form-group"><label class="form-label">Nama Kategori</label><input type="text" class="form-control" name="nama_kategori" value="${nama}"></div>`,
+            'Simpan', async () => {
+                const f = UI.getFormData();
+                if (!f.nama_kategori) { alert('Nama wajib diisi!'); return false; }
+                await API.put('/kategori/' + id, { nama_kategori: f.nama_kategori });
+                this.renderKategori();
+            }
+        );
+    },
+
+    hapusKategori(id) {
+        UI.showConfirm('Hapus kategori ini?', async () => {
+            await API.delete('/kategori/' + id);
+            this.renderKategori();
+        });
+    },
+
+    getKategoriOpts(selected='') {
+        return '<option value="">— Pilih Kategori —</option>' +
+            this.kategoriList.map(k =>
+                `<option value="${k.id_kategori}" ${k.id_kategori===selected?'selected':''}>${k.nama_kategori}</option>`
+            ).join('');
+    },
+
+    async renderBarang() {
+        const data = await API.get('/barang');
+        this.updateStats(data);
+        API.renderTable('tbl-barang', data, [
+            { key: 'id_barang',   label: 'ID', format: v => `<span style="color:var(--blue);font-weight:700">${v}</span>` },
+            { key: 'nama_barang', label: 'Nama Barang' },
+            { key: 'kategori',    label: 'Kategori', format: (v, row) => row.kategori?.nama_kategori || '-' },
+            { key: 'harga_beli',  label: 'Harga Beli', format: v => API.formatRupiah(v) },
+            { key: 'harga_jual',  label: 'Harga Jual', format: v => API.formatRupiah(v) },
+            { key: 'stok_gudang', label: 'Stok Gudang', format: v => `<strong>${v}</strong>` },
+            { key: 'stok_toko',   label: 'Stok Toko',   format: v => `<strong>${v}</strong>` },
+            { key: 'total_stok',  label: 'Total',        format: v => `<strong>${v}</strong>` },
+            { key: 'total_stok',  label: 'Status', format: v => {
+                const n = parseInt(v||0);
+                if (n===0) return '<span class="status-pill pill-danger">Habis</span>';
+                if (n<=5)  return '<span class="status-pill pill-warning">Kritis</span>';
+                return '<span class="status-pill pill-success">Aman</span>';
+            }}
+        ], [
+            { label: 'Edit',  action: 'edit',  style: '' },
+            { label: 'Hapus', action: 'hapus', style: 'color:var(--rose)' }
+        ]);
+    },
+
+    openBarangForm(existing = null) {
+        const isEdit = !!existing;
+        const e = existing || {};
+        UI.showModal(
+            isEdit ? '✏️ Edit Barang' : '📦 Tambah Barang Baru',
+            `<div class="form-group"><label class="form-label">Nama Barang</label>
+                <input type="text" class="form-control" name="nama_barang" value="${e.nama_barang||''}"></div>
+             <div class="form-group"><label class="form-label">Kategori</label>
+                <select class="form-control" name="id_kategori">${this.getKategoriOpts(e.id_kategori)}</select></div>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div class="form-group"><label class="form-label">Harga Beli (Rp)</label>
+                    <input type="number" class="form-control" name="harga_beli" value="${e.harga_beli||0}"></div>
+                <div class="form-group"><label class="form-label">Harga Jual (Rp)</label>
+                    <input type="number" class="form-control" name="harga_jual" value="${e.harga_jual||0}"></div>
+             </div>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div class="form-group"><label class="form-label">Stok Gudang</label>
+                    <input type="number" class="form-control" name="stok_gudang" value="${e.stok_gudang||0}"></div>
+                <div class="form-group"><label class="form-label">Stok Toko</label>
+                    <input type="number" class="form-control" name="stok_toko" value="${e.stok_toko||0}"></div>
+             </div>`,
+            isEdit ? 'Simpan Perubahan' : 'Tambah Barang',
+            async () => {
+                const f = UI.getFormData();
+                if (!f.nama_barang) { alert('Nama barang wajib diisi!'); return false; }
+                if (isEdit) {
+                    await API.put('/barang/' + e.id_barang, f);
+                } else {
+                    await API.post('/barang', f);
+                }
+                this.renderBarang();
+            }
+        );
+    },
+
+    async init() {
+        await this.renderKategori();
+        this.renderBarang();
+
+        document.getElementById('btnTambahBarang').onclick = () => this.openBarangForm();
+        document.getElementById('btnTambahKategori').onclick = () => {
+            UI.showModal('📁 Tambah Kategori',
+                `<div class="form-group"><label class="form-label">Nama Kategori</label><input type="text" class="form-control" name="nama_kategori" placeholder="Contoh: Komponen PC"></div>`,
+                'Tambah', async () => {
+                    const f = UI.getFormData();
+                    if (!f.nama_kategori) { alert('Nama wajib diisi!'); return false; }
+                    await API.post('/kategori', { nama_kategori: f.nama_kategori });
+                    await this.renderKategori();
+                }
+            );
+        };
+
+        document.getElementById('tbl-barang').addEventListener('click', async e => {
+            const btn = e.target.closest('.arc-action');
+            if (!btn) return;
+            const id = btn.dataset.id;
+            if (btn.dataset.action === 'edit') {
+                const res = await API.get('/barang');
+                const rec = res.find(r => r.id_barang === id);
+                if (rec) this.openBarangForm(rec);
+            } else if (btn.dataset.action === 'hapus') {
+                UI.showConfirm('Hapus barang ini dari inventory?', async () => {
+                    await API.delete('/barang/' + id);
+                    this.renderBarang();
+                });
+            }
+        });
+    }
+};
+</script>
+</body>
+</html>

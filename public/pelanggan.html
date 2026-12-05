@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pelanggan — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('pelanggan');</script>
+</head>
+<body onload="RBAC.injectSidebar('pelanggan'); RBAC.injectTopbar(); PelangganPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Pelanggan</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Data Pelanggan</h1><p>Database customer yang terdaftar.</p></div>
+        </div>
+        <div class="card anim-2">
+            <div class="card-table-header">
+                <div><div class="card-title">👤 Daftar Pelanggan</div></div>
+                <button class="btn btn-primary" id="btnTambahPelanggan">+ Tambah Pelanggan</button>
+            </div>
+            <div class="card-table-body">
+                <table><thead><tr><th>ID</th><th>Nama Pelanggan</th><th>No. HP</th><th>Alamat</th><th>Email</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-pelanggan"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="ui.js"></script>
+<script src="api.js"></script>
+<script>
+const PelangganPage = {
+    async render() {
+        const data = await API.get('/pelanggan');
+        API.renderTable('tbl-pelanggan', data, [
+            { key: 'id_pelanggan',   label: 'ID' },
+            { key: 'nama_pelanggan', label: 'Nama Pelanggan' },
+            { key: 'no_hp',          label: 'No. HP' },
+            { key: 'alamat',         label: 'Alamat' },
+            { key: 'email',          label: 'Email' }
+        ], [
+            { label: 'Edit',  action: 'edit',  style: '' },
+            { label: 'Hapus', action: 'hapus', style: 'color:var(--rose)' }
+        ]);
+    },
+
+    openForm(existing = null) {
+        const isEdit = !!existing;
+        const e = existing || {};
+        UI.showModal(
+            isEdit ? '✏️ Edit Pelanggan' : '👤 Tambah Pelanggan',
+            `<div class="form-group"><label class="form-label">Nama Pelanggan</label>
+                <input type="text" class="form-control" name="nama_pelanggan" value="${e.nama_pelanggan||''}"></div>
+             <div class="form-group"><label class="form-label">No. HP / WA</label>
+                <input type="text" class="form-control" name="no_hp" value="${e.no_hp||''}"></div>
+             <div class="form-group"><label class="form-label">Email</label>
+                <input type="email" class="form-control" name="email" value="${e.email||''}"></div>
+             <div class="form-group"><label class="form-label">Alamat</label>
+                <textarea class="form-control" name="alamat" rows="3">${e.alamat||''}</textarea></div>`,
+            isEdit ? 'Simpan Perubahan' : 'Tambah Pelanggan',
+            async () => {
+                const f = UI.getFormData();
+                if (!f.nama_pelanggan) { alert('Nama wajib diisi!'); return false; }
+                if (isEdit) {
+                    await API.put('/pelanggan/' + e.id_pelanggan, f);
+                } else {
+                    await API.post('/pelanggan', f);
+                }
+                this.render();
+            }
+        );
+    },
+
+    init() {
+        this.render();
+        document.getElementById('btnTambahPelanggan').onclick = () => this.openForm();
+        document.getElementById('tbl-pelanggan').addEventListener('click', async e => {
+            const btn = e.target.closest('.arc-action');
+            if (!btn) return;
+            const id = btn.dataset.id;
+            if (btn.dataset.action === 'edit') {
+                const res = await API.get('/pelanggan');
+                const rec = res.find(r => r.id_pelanggan === id);
+                if (rec) this.openForm(rec);
+            } else if (btn.dataset.action === 'hapus') {
+                UI.showConfirm('Hapus pelanggan ini?', async () => {
+                    await API.delete('/pelanggan/' + id);
+                    this.render();
+                });
+            }
+        });
+    }
+};
+</script>
+</body>
+</html>

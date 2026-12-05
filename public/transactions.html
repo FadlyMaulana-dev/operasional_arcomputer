@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transaksi — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+    <div class="sidebar-header">
+        <div class="brand">
+            <div class="brand-icon">🖥️</div>
+            <div class="brand-text"><h2>AR COMPUTER</h2><span>Operational System</span></div>
+        </div>
+    </div>
+    <div class="sidebar-user">
+        <div class="sidebar-user-avatar">A</div>
+        <div class="sidebar-user-info"><p>Admin Utama</p><span>Pemilik Sistem</span></div>
+    </div>
+    <nav class="sidebar-nav">
+        <a href="index.html" class="nav-link"><span class="nav-link-icon">📈</span> Dashboard</a>
+        <div class="nav-section-label">Master Data</div>
+        <a href="users.html" class="nav-link"><span class="nav-link-icon">👥</span> Pengguna <span class="nav-link-arrow">›</span></a>
+        <a href="users.html#supplier" class="nav-link"><span class="nav-link-icon">🏢</span> Supplier <span class="nav-link-arrow">›</span></a>
+        <a href="users.html#pelanggan" class="nav-link"><span class="nav-link-icon">👤</span> Pelanggan <span class="nav-link-arrow">›</span></a>
+        <a href="inventory.html#kategori" class="nav-link"><span class="nav-link-icon">📁</span> Kategori Barang <span class="nav-link-arrow">›</span></a>
+        <a href="inventory.html" class="nav-link"><span class="nav-link-icon">📦</span> Barang <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Transaksi</div>
+        <a href="transactions.html" class="nav-link active"><span class="nav-link-icon">💰</span> Penjualan <span class="nav-link-arrow">›</span></a>
+        <a href="#pembelian" class="nav-link active"><span class="nav-link-icon">🛒</span> Pembelian <span class="nav-link-arrow">›</span></a>
+        <a href="#servis" class="nav-link active"><span class="nav-link-icon">🔧</span> Servis <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Inventory</div>
+        <a href="inventory.html#mutasi" class="nav-link"><span class="nav-link-icon">🔄</span> Mutasi Stok <span class="nav-link-arrow">›</span></a>
+        <div class="nav-section-label">Laporan</div>
+        <a href="#" class="nav-link"><span class="nav-link-icon">📄</span> Laporan Penjualan <span class="nav-link-arrow">›</span></a>
+        <a href="#" class="nav-link"><span class="nav-link-icon">📄</span> Laporan Pembelian <span class="nav-link-arrow">›</span></a>
+        <a href="#" class="nav-link"><span class="nav-link-icon">📄</span> Laporan Servis <span class="nav-link-arrow">›</span></a>
+    </nav>
+    <div class="sidebar-footer">
+        <a href="#" class="nav-link"><span class="nav-link-icon">⚙️</span> Pengaturan</a>
+        <a href="login.html" class="nav-link" style="color:#f87171"><span class="nav-link-icon">🚪</span> Keluar</a>
+    </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb">
+                <a href="index.html" style="color:var(--text-secondary)">Dashboard</a>
+                <span class="breadcrumb-sep">›</span>
+                <span class="topbar-title">Transaksi</span>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user">
+                <div class="topbar-avatar">A</div>
+                <div class="topbar-user-info"><p>Admin Utama</p><span>Pemilik</span></div>
+                <span style="color:var(--text-tertiary);font-size:0.7rem;margin-left:4px">▼</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-content">
+        <!-- Page Header -->
+        <div class="page-header anim-1">
+            <div>
+                <h1>Manajemen Transaksi</h1>
+                <p>Kelola penjualan, pembelian stok, dan layanan servis perangkat.</p>
+            </div>
+            <div style="display:flex;gap:10px">
+                <button class="btn btn-secondary">🔧 Servis Baru</button>
+                <button class="btn btn-primary">+ Penjualan Baru</button>
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid anim-2" style="grid-template-columns:repeat(4,1fr)">
+            <div class="stat-card emerald">
+                <div class="stat-icon-wrap bg-emerald">💰</div>
+                <div class="stat-label">Penjualan Hari Ini</div>
+                <div class="stat-value">58.75M</div>
+                <div class="stat-sub">12 transaksi</div>
+                <div class="stat-footer"><span class="stat-trend trend-up">↑ 8.2%</span><span class="stat-link">Detail →</span></div>
+            </div>
+            <div class="stat-card violet">
+                <div class="stat-icon-wrap bg-violet">🛒</div>
+                <div class="stat-label">Pembelian Hari Ini</div>
+                <div class="stat-value">35.25M</div>
+                <div class="stat-sub">3 PO selesai</div>
+                <div class="stat-footer"><span class="stat-trend trend-down">↓ 2.1%</span><span class="stat-link">Detail →</span></div>
+            </div>
+            <div class="stat-card cyan">
+                <div class="stat-icon-wrap bg-cyan">🔧</div>
+                <div class="stat-label">Servis Aktif</div>
+                <div class="stat-value">15</div>
+                <div class="stat-sub">5 menunggu pickup</div>
+                <div class="stat-footer"><span class="stat-trend trend-warn">5 Menunggu</span><span class="stat-link">Update →</span></div>
+            </div>
+            <div class="stat-card amber">
+                <div class="stat-icon-wrap bg-amber">📦</div>
+                <div class="stat-label">Barang Terjual</div>
+                <div class="stat-value">84</div>
+                <div class="stat-sub">Unit hari ini</div>
+                <div class="stat-footer"><span class="stat-trend trend-up">↑ 11 item</span><span class="stat-link">Laporan →</span></div>
+            </div>
+        </div>
+
+        <!-- Penjualan Section -->
+        <div class="card anim-3" style="margin-bottom:20px">
+            <div class="card-table-header">
+                <div>
+                    <div class="card-title">💰 Riwayat Penjualan</div>
+                    <div class="card-sub">Daftar seluruh transaksi penjualan</div>
+                </div>
+                <div style="display:flex;gap:10px;align-items:center">
+                    <input type="date" style="padding:8px 12px;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:0.8rem;outline:none;background:var(--bg)" value="2026-06-10">
+                    <button class="btn btn-primary" style="padding:8px 16px;font-size:0.8rem">+ Tambah</button>
+                </div>
+            </div>
+            <div class="card-table-body">
+                <table>
+                    <thead>
+                        <tr><th>No. Transaksi</th><th>Pelanggan</th><th>Tanggal</th><th>Metode</th><th>Total Bayar</th><th>Status</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">TRX-20260610-001</td>
+                            <td>Andi Wijaya</td>
+                            <td>10 Jun 2026, 16:45</td>
+                            <td><span class="status-pill pill-blue">Transfer</span></td>
+                            <td style="font-weight:700;color:var(--emerald)">Rp 2.850.000</td>
+                            <td><span class="status-pill pill-success">Lunas</span></td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">TRX-20260610-002</td>
+                            <td>Budi Santoso</td>
+                            <td>10 Jun 2026, 14:20</td>
+                            <td><span class="status-pill pill-success">Tunai</span></td>
+                            <td style="font-weight:700;color:var(--emerald)">Rp 1.250.000</td>
+                            <td><span class="status-pill pill-success">Lunas</span></td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">TRX-20260610-003</td>
+                            <td>Citra Komputer</td>
+                            <td>10 Jun 2026, 11:10</td>
+                            <td><span class="status-pill pill-blue">Transfer</span></td>
+                            <td style="font-weight:700;color:var(--emerald)">Rp 5.750.000</td>
+                            <td><span class="status-pill pill-success">Lunas</span></td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">TRX-20260610-004</td>
+                            <td>Dodi Kurniawan</td>
+                            <td>10 Jun 2026, 09:35</td>
+                            <td><span class="status-pill pill-warning">COD</span></td>
+                            <td style="font-weight:700;color:var(--amber)">Rp 1.180.000</td>
+                            <td><span class="status-pill pill-warning">Pending</span></td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer"><button class="btn-ghost">Lihat Semua Penjualan →</button></div>
+        </div>
+
+        <!-- Servis Section -->
+        <div id="servis" class="card anim-4" style="margin-bottom:20px;scroll-margin-top:24px">
+            <div class="card-table-header">
+                <div>
+                    <div class="card-title">🔧 Layanan Servis Aktif</div>
+                    <div class="card-sub">Unit yang sedang dalam proses perbaikan</div>
+                </div>
+                <button class="btn btn-primary" style="padding:8px 16px;font-size:0.8rem">+ Servis Baru</button>
+            </div>
+            <div class="card-table-body">
+                <table>
+                    <thead>
+                        <tr><th>No. Servis</th><th>Pelanggan</th><th>Tanggal Masuk</th><th>Keluhan</th><th>Status</th><th>Biaya Jasa</th><th>Total</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">SRV-2001</td>
+                            <td>Andi Wijaya</td>
+                            <td>10 Jun 2026</td>
+                            <td>Laptop mati total</td>
+                            <td><span class="status-pill pill-warning">Proses</span></td>
+                            <td>Rp 150.000</td>
+                            <td style="font-weight:700">Rp 1.000.000</td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">Update</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">SRV-2002</td>
+                            <td>Siti Nurhaliza</td>
+                            <td>09 Jun 2026</td>
+                            <td>LCD bergaris</td>
+                            <td><span class="status-pill pill-blue">Menunggu Part</span></td>
+                            <td>Rp 100.000</td>
+                            <td style="font-weight:700">Rp 900.000</td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">Update</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">SRV-2003</td>
+                            <td>Budi Santoso</td>
+                            <td>09 Jun 2026</td>
+                            <td>Overheat & slow</td>
+                            <td><span class="status-pill pill-warning">Proses</span></td>
+                            <td>Rp 75.000</td>
+                            <td style="font-weight:700">Rp 175.000</td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">Update</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer"><button class="btn-ghost">Lihat Semua Servis →</button></div>
+        </div>
+
+        <!-- Pembelian Section -->
+        <div id="pembelian" class="card anim-5" style="scroll-margin-top:24px">
+            <div class="card-table-header">
+                <div>
+                    <div class="card-title">🛒 Riwayat Pembelian (Restok)</div>
+                    <div class="card-sub">Pembelian barang dari supplier</div>
+                </div>
+                <button class="btn btn-primary" style="padding:8px 16px;font-size:0.8rem">+ Restok Baru</button>
+            </div>
+            <div class="card-table-body">
+                <table>
+                    <thead>
+                        <tr><th>No. Pembelian</th><th>Supplier</th><th>Tanggal</th><th>Total</th><th>Petugas</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">BELI-5001</td>
+                            <td>PT. Indodata Prima</td>
+                            <td>05 Jun 2026</td>
+                            <td style="font-weight:700">Rp 15.400.000</td>
+                            <td>Gudang Admin</td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                        <tr>
+                            <td style="color:var(--blue);font-weight:700">BELI-5002</td>
+                            <td>CV. Global Tech</td>
+                            <td>03 Jun 2026</td>
+                            <td style="font-weight:700">Rp 8.200.000</td>
+                            <td>Gudang Admin</td>
+                            <td><button class="btn-ghost" style="padding:5px 12px;font-size:0.75rem">👁 Detail</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer"><button class="btn-ghost">Lihat Semua Pembelian →</button></div>
+        </div>
+    </main>
+    <footer class="page-footer">
+        <div>© 2026 <strong>AR Computer</strong>. All rights reserved.</div>
+        <div class="footer-status"><span class="status-dot" style="background:var(--emerald)"></span> Sistem Aktif — v1.0.0</div>
+    </footer>
+</div>
+</body>
+</html>

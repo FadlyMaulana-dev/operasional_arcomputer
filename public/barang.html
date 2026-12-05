@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barang — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('barang');</script>
+</head>
+<body onload="RBAC.injectSidebar('barang'); RBAC.injectTopbar(); BarangPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Barang</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Manajemen Barang</h1><p>Kelola Master Data Barang (SKU) dan rincian harga.</p></div>
+            <button class="btn btn-primary" id="btnTambahBarang">+ Tambah Barang</button>
+        </div>
+
+        <div class="stats-grid anim-2">
+            <div class="stat-card blue"><div class="stat-icon-wrap bg-blue">📦</div><div class="stat-label">Total SKU</div><div class="stat-value" id="statSku">0</div></div>
+        </div>
+
+        <div class="card anim-3" style="margin-top:20px">
+            <div class="card-table-header"><div><div class="card-title">📦 Daftar Master Barang</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>ID</th><th>Nama Barang</th><th>Kategori</th><th>Harga Beli</th><th>Harga Jual</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-barang"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const BarangPage = {
+    kategoriList: [],
+
+    getKategoriOpts(selected='') {
+        return '<option value="">— Pilih Kategori —</option>' + 
+            this.kategoriList.map(k => `<option value="${k.id_kategori}" ${k.id_kategori===selected?'selected':''}>${k.nama_kategori}</option>`).join('');
+    },
+
+    async render() {
+        const data = await API.get('/barang');
+        document.getElementById('statSku').textContent = data.length;
+        
+        API.renderTable('tbl-barang', data, [
+            { key: 'id_barang',   label: 'ID', format: v => `<span style="color:var(--blue);font-weight:700">${v}</span>` },
+            { key: 'nama_barang', label: 'Nama Barang' },
+            { key: 'kategori',    label: 'Kategori', format: (v, r) => r.kategori?.nama_kategori || '-' },
+            { key: 'harga_beli',  label: 'Harga Beli', format: v => API.formatRupiah(v) },
+            { key: 'harga_jual',  label: 'Harga Jual', format: v => API.formatRupiah(v) },
+        ], [
+            { label: 'Edit', action: 'edit' },
+            { label: 'Hapus', action: 'hapus', style: 'color:var(--rose)' }
+        ]);
+    },
+
+    openForm(existing = null) {
+        const isEdit = !!existing;
+        const e = existing || {};
+        UI.showModal(
+            isEdit ? '✏️ Edit Barang' : '📦 Tambah Barang Baru',
+            `<div class="form-group"><label class="form-label">Nama Barang</label>
+                <input type="text" class="form-control" name="nama_barang" value="${e.nama_barang||''}"></div>
+             <div class="form-group"><label class="form-label">Kategori</label>
+                <select class="form-control" name="id_kategori">${this.getKategoriOpts(e.id_kategori)}</select></div>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div class="form-group"><label class="form-label">Harga Beli (Rp)</label>
+                    <input type="number" class="form-control" name="harga_beli" value="${e.harga_beli||0}"></div>
+                <div class="form-group"><label class="form-label">Harga Jual (Rp)</label>
+                    <input type="number" class="form-control" name="harga_jual" value="${e.harga_jual||0}"></div>
+             </div>
+             ${!isEdit ? `
+             <p style="font-size:0.85rem;color:var(--text-tertiary);margin-top:10px">Catatan: Stok gudang/toko awal adalah 0. Silakan input stok melalui modul Mutasi Stok atau Pembelian.</p>
+             ` : ''}`,
+            isEdit ? 'Simpan Perubahan' : 'Tambah Barang',
+            async () => {
+                const f = UI.getFormData();
+                if (!f.nama_barang) { alert('Nama barang wajib diisi!'); return false; }
+                const payload = {
+                    nama_barang: f.nama_barang, id_kategori: f.id_kategori || null,
+                    harga_beli: f.harga_beli, harga_jual: f.harga_jual
+                };
+                if (!isEdit) {
+                    payload.stok_gudang = 0; payload.stok_toko = 0;
+                }
+                
+                if (isEdit) await API.put('/barang/' + e.id_barang, payload);
+                else await API.post('/barang', payload);
+                this.render();
+            }
+        );
+    },
+
+    async init() {
+        this.kategoriList = await API.get('/kategori');
+        this.render();
+
+        document.getElementById('btnTambahBarang').onclick = () => this.openForm();
+        document.getElementById('tbl-barang').addEventListener('click', async e => {
+            const btn = e.target.closest('.arc-action');
+            if (!btn) return;
+            const id = btn.dataset.id;
+            if (btn.dataset.action === 'edit') {
+                const data = await API.get('/barang');
+                const rec = data.find(b => b.id_barang === id);
+                if (rec) this.openForm(rec);
+            } else if (btn.dataset.action === 'hapus') {
+                UI.showConfirm('Hapus barang ini dari database?', async () => {
+                    await API.delete('/barang/' + id);
+                    this.render();
+                });
+            }
+        });
+    }
+};
+</script>
+</body>
+</html>

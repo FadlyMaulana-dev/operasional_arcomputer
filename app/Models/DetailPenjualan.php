@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class DetailPenjualan extends Model
+{
+    protected $table = 'detail_penjualan';
+    protected $primaryKey = 'id_detail_penjualan';
+    public $incrementing = false;
+    protected $keyType = 'string';
+    public $timestamps = false;
+
+    protected $fillable = [
+        'id_detail_penjualan', 'id_penjualan', 'id_barang',
+        'jumlah', 'harga', 'subtotal'
+    ];
+
+    public function barang()
+    {
+        return $this->belongsTo(Barang::class, 'id_barang', 'id_barang');
+    }
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Servis — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('laporan-servis');</script>
+</head>
+<body onload="RBAC.injectSidebar('laporan-servis'); RBAC.injectTopbar(); LaporanServis.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Lap. Servis</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Laporan Servis</h1><p>Rekapitulasi pendapatan jasa & perbaikan.</p></div>
+        </div>
+
+        <div class="stats-grid anim-2" style="grid-template-columns:1fr 1fr 1fr">
+            <div class="stat-card cyan"><div class="stat-icon-wrap bg-cyan">🔧</div><div class="stat-label">Total Tiket</div><div class="stat-value" id="totTrx">0</div></div>
+            <div class="stat-card amber"><div class="stat-icon-wrap bg-amber">⚡</div><div class="stat-label">Sedang Proses</div><div class="stat-value" id="totProses">0</div></div>
+            <div class="stat-card emerald"><div class="stat-icon-wrap bg-emerald">💰</div><div class="stat-label">Pendapatan Jasa</div><div class="stat-value" id="totPendapatan">Rp 0</div></div>
+        </div>
+
+        <div class="card anim-3" style="margin-top:20px">
+            <div class="card-table-header"><div><div class="card-title">📄 Rincian Tiket Servis</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>Tgl. Servis</th><th>ID Tiket</th><th>Pelanggan</th><th>Keluhan</th><th>Status</th><th>Total Biaya</th></tr></thead>
+                <tbody id="tbl-lap"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const LaporanServis = {
+    async init() {
+        const data = await API.get('/servis');
+        const sorted = data.sort((a,b) => new Date(b.tanggal_servis) - new Date(a.tanggal_servis));
+        
+        let sum = 0;
+        let p = 0;
+        sorted.forEach(s => {
+            sum += parseFloat(s.total_biaya||0);
+            if(s.status_servis === 'Proses' || s.status_servis === 'Menunggu') p++;
+        });
+
+        document.getElementById('totTrx').textContent = sorted.length;
+        document.getElementById('totProses').textContent = p;
+        document.getElementById('totPendapatan').textContent = API.formatRupiah(sum);
+
+        API.renderTable('tbl-lap', sorted, [
+            { key: 'tanggal_servis', label: 'Tgl.' },
+            { key: 'id_servis',      label: 'ID Tiket' },
+            { key: 'pelanggan',      label: 'Pelanggan', format: (v, r) => r.pelanggan?.nama_pelanggan || r.id_pelanggan || '-' },
+            { key: 'keluhan',        label: 'Keluhan' },
+            { key: 'status_servis',  label: 'Status', format: v => API.statusBadge(v) },
+            { key: 'total_biaya',    label: 'Total Biaya', format: v => `<span style="font-weight:600">${API.formatRupiah(v)}</span>` },
+        ]);
+    }
+};
+</script>
+</body>
+</html>

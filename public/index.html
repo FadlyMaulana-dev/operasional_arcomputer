@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>
+        // Must be called before page render
+        RBAC.requirePermission('dashboard');
+    </script>
+</head>
+<body onload="RBAC.injectSidebar('dashboard'); RBAC.injectTopbar();">
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="app-sidebar"></aside>
+
+<!-- MAIN -->
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size: 1.2rem; cursor: pointer; color: var(--text-secondary);">☰</span>
+            <div class="breadcrumb">
+                <span>AR Computer</span>
+                <span class="breadcrumb-sep">›</span>
+                <span class="topbar-title">Dashboard</span>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user">
+                <div class="topbar-avatar" id="topbar-avatar">A</div>
+                <div class="topbar-user-info" id="topbar-user-info"></div>
+                <span style="color: var(--text-tertiary); font-size: 0.7rem; margin-left: 4px;">▼</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-content">
+        <!-- Page Header -->
+        <div class="page-header anim-1">
+            <div>
+                <h1>Intelligence Dashboard</h1>
+                <p>Selasa, 10 Juni 2026 &mdash; Selamat bekerja kembali!</p>
+            </div>
+            <div class="date-chip">📅 10 Juni 2026</div>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="stats-grid anim-2">
+            <div class="stat-card blue">
+                <div class="stat-icon-wrap bg-blue">📦</div>
+                <div class="stat-label">Total Barang</div>
+                <div class="stat-value">1,248</div>
+                <div class="stat-sub">SKU terdaftar</div>
+                <div class="stat-footer">
+                    <span class="stat-trend trend-up">↑ 12 baru</span>
+                    <a href="inventory.html" class="stat-link">Lihat Detail →</a>
+                </div>
+            </div>
+
+            <div class="stat-card amber">
+                <div class="stat-icon-wrap bg-amber">⚡</div>
+                <div class="stat-label">Stok Kritis</div>
+                <div class="stat-value" style="color: var(--amber);">23</div>
+                <div class="stat-sub">Di bawah minimum</div>
+                <div class="stat-footer">
+                    <span class="stat-trend trend-warn">Perlu Restok</span>
+                    <a href="inventory.html" class="stat-link">Proses →</a>
+                </div>
+            </div>
+
+            <div class="stat-card emerald view-pemilik" style="display:none">
+                <div class="stat-icon-wrap bg-emerald">💰</div>
+                <div class="stat-label">Total Penjualan</div>
+                <div class="stat-value">58.75M</div>
+                <div class="stat-sub">Hari ini</div>
+                <div class="stat-footer">
+                    <span class="stat-trend trend-up">↑ 8.2%</span>
+                    <a href="penjualan.html" class="stat-link">Analisis →</a>
+                </div>
+            </div>
+
+            <div class="stat-card violet">
+                <div class="stat-icon-wrap bg-violet">🛒</div>
+                <div class="stat-label">Total Pembelian</div>
+                <div class="stat-value">35.25M</div>
+                <div class="stat-sub">Hari ini</div>
+                <div class="stat-footer">
+                    <span class="stat-trend trend-down">↓ 2.1%</span>
+                    <a href="pembelian.html" class="stat-link">Detail →</a>
+                </div>
+            </div>
+
+            <div class="stat-card cyan">
+                <div class="stat-icon-wrap bg-cyan">🔧</div>
+                <div class="stat-label">Servis Aktif</div>
+                <div class="stat-value">15</div>
+                <div class="stat-sub">Unit dalam antrian</div>
+                <div class="stat-footer">
+                    <span class="stat-trend trend-warn">5 Menunggu</span>
+                    <a href="servis.html" class="stat-link">Update →</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts (Shown for Pemilik Only typically, or adjusted) -->
+        <div class="charts-grid anim-3 view-pemilik" style="display:none">
+            <!-- Line Chart Card placeholder -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Grafik Penjualan</div>
+                        <div class="card-sub">7 Hari Terakhir — Juni 2026</div>
+                    </div>
+                    <span class="badge-pill" style="background: var(--emerald-light); color: var(--emerald);">↑ 8.2%</span>
+                </div>
+                <div class="card-body" style="padding: 40px; text-align: center; color: var(--text-tertiary);">
+                    [Grafik Penjualan]
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Penjualan per Kategori</div>
+                        <div class="card-sub">Bulan Juni 2026</div>
+                    </div>
+                </div>
+                <div class="card-body" style="padding: 40px; text-align: center; color: var(--text-tertiary);">
+                    [Donut Chart Kategori]
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="page-footer">
+        <div>© 2026 <strong>AR Computer</strong>. All rights reserved.</div>
+        <div class="footer-status">
+            <span class="status-dot" style="background: var(--emerald);"></span>
+            Sistem Aktif &mdash; AR Computer Operational System v1.0.0
+        </div>
+    </footer>
+</div>
+    <script src="api.js"></script>
+<script>
+    // Show UI marked specifically for pemilik
+    if(RBAC.getRole() === RBAC.PEMILIK) {
+        document.querySelectorAll('.view-pemilik').forEach(el => el.style.display = '');
+    }
+
+    async function loadDashboardStats() {
+        try {
+            const [barang, pembelian, penjualan, servis] = await Promise.all([
+                API.get('/barang'),
+                API.get('/pembelian'),
+                API.get('/penjualan'),
+                API.get('/servis')
+            ]);
+
+            // Update DOM jika data berhasil di-fetch
+            const stat1 = document.querySelector('.stat-card.blue .stat-value');
+            if (stat1) stat1.textContent = barang.length.toLocaleString('id-ID');
+
+            const stat2 = document.querySelector('.stat-card.amber .stat-value');
+            if (stat2) stat2.textContent = barang.filter(b => parseInt(b.total_stok||0) <= 5).length;
+
+            const stat3 = document.querySelector('.stat-card.emerald .stat-value');
+            let tJual = 0;
+            penjualan.forEach(p => tJual += parseFloat(p.total_bayar||0));
+            if (stat3) stat3.textContent = API.formatRupiah(tJual).replace('Rp ', '');
+
+            const stat4 = document.querySelector('.stat-card.violet .stat-value');
+            let tBeli = 0;
+            pembelian.forEach(p => tBeli += parseFloat(p.total_pembelian||0));
+            if (stat4) stat4.textContent = API.formatRupiah(tBeli).replace('Rp ', '');
+
+            const stat5 = document.querySelector('.stat-card.cyan .stat-value');
+            if (stat5) stat5.textContent = servis.length.toLocaleString('id-ID');
+
+        } catch (err) {
+            console.error("Gagal load dashboard stats", err);
+        }
+    }
+    
+    // Panggil setelah load
+    document.addEventListener('DOMContentLoaded', loadDashboardStats);
+</script>
+</body>
+</html>

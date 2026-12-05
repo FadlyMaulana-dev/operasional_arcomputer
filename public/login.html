@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="login-wrapper">
+    <div class="login-left">
+        <div class="login-brand">
+            <div class="login-brand-icon">🖥️</div>
+            <div class="login-brand-text"><h1>AR COMPUTER</h1><p>Operational System</p></div>
+        </div>
+        <div class="login-hero">
+            <h2>Sistem Operasional<br><span>Terpadu &amp; Modern</span></h2>
+            <p>Kelola seluruh aktivitas bisnis AR Computer dari satu platform yang terintegrasi, aman, dan mudah digunakan.</p>
+        </div>
+        <div class="feature-list">
+            <div class="feature-item"><div class="feature-icon">📦</div><span>Manajemen stok real-time dengan notifikasi otomatis</span></div>
+            <div class="feature-item"><div class="feature-icon">💰</div><span>Laporan penjualan, pembelian &amp; servis terintegrasi</span></div>
+            <div class="feature-item"><div class="feature-icon">🔒</div><span>Akses berbasis peran: Pemilik, Gudang, Service &amp; Penjualan</span></div>
+        </div>
+    </div>
+    <div class="login-right">
+        <div class="login-form-header">
+            <h3>Selamat Datang 👋</h3>
+            <p>Pilih peran Anda dan masukkan kredensial untuk mengakses sistem.</p>
+        </div>
+        <form id="loginForm">
+            <p style="font-size:0.8rem;font-weight:700;color:var(--text-secondary);margin-bottom:12px">PILIH AKSES LEVEL</p>
+            <div class="role-switch" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:28px">
+                <div class="role-option selected" data-role="pemilik" onclick="selectRole(this)">
+                    <div class="role-option-icon">👑</div><div class="role-option-title">Pemilik</div><div class="role-option-sub">Full Access</div>
+                </div>
+                <div class="role-option" data-role="gudang" onclick="selectRole(this)">
+                    <div class="role-option-icon">📦</div><div class="role-option-title">Gudang</div><div class="role-option-sub">Operasional</div>
+                </div>
+                <div class="role-option" data-role="service" onclick="selectRole(this)">
+                    <div class="role-option-icon">🔧</div><div class="role-option-title">Service</div><div class="role-option-sub">Teknisi</div>
+                </div>
+                <div class="role-option" data-role="penjualan" onclick="selectRole(this)">
+                    <div class="role-option-icon">🛒</div><div class="role-option-title">Penjualan</div><div class="role-option-sub">Kasir</div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Username</label>
+                <input type="text" id="username" class="form-control" placeholder="Masukkan username Anda" required autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" id="password" class="form-control" placeholder="••••••••••" required autocomplete="current-password">
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:-8px;margin-bottom:24px">
+                <a href="#" style="font-size:0.8rem;font-weight:600;color:var(--blue)">Lupa password?</a>
+            </div>
+            <button type="button" class="btn-login" id="btnLogin">Masuk ke Sistem →</button>
+            <div id="loginError" style="display:none;margin-top:12px;padding:10px 16px;background:var(--rose-light);color:var(--rose);border-radius:10px;font-size:0.8rem;font-weight:600;text-align:center">
+                Username atau password salah!
+            </div>
+        </form>
+        <div class="login-footer"><span>© 2026 AR Computer — Sistem Informasi Operasional v1.0.0</span></div>
+    </div>
+</div>
+<script>
+    let selectedRole = 'pemilik';
+    function selectRole(el) {
+        document.querySelectorAll('.role-option').forEach(o => o.classList.remove('selected'));
+        el.classList.add('selected');
+        selectedRole = el.dataset.role;
+    }
+
+    async function doLogin() {
+        const btn = document.getElementById('btnLogin');
+        btn.disabled = true; btn.textContent = 'Memproses...';
+        const u = document.getElementById('username').value.trim();
+        const p = document.getElementById('password').value;
+        try {
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ username: u, password: p, role: selectedRole })
+            });
+            const data = await res.json();
+            if (data.success) {
+                localStorage.setItem('arc_role',     data.role);
+                localStorage.setItem('arc_user',     data.username);
+                localStorage.setItem('arc_user_id',  data.id);
+                window.location.href = 'index.html';
+            } else {
+                document.getElementById('loginError').style.display = 'block';
+                btn.disabled = false; btn.textContent = 'Masuk ke Sistem →';
+            }
+        } catch(e) {
+            alert('Gagal terhubung ke server. Pastikan server Laravel berjalan.');
+            btn.disabled = false; btn.textContent = 'Masuk ke Sistem →';
+        }
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    document.getElementById('btnLogin').onclick = doLogin;
+</script>
+</body>
+</html>

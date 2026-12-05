@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Stok — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('laporan-stok');</script>
+</head>
+<body onload="RBAC.injectSidebar('laporan-stok'); RBAC.injectTopbar(); LaporanStok.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Lap. Stok</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Laporan Nilai Stok</h1><p>Nilai valuasi aset inventory berdasarkan Harga Beli.</p></div>
+        </div>
+
+        <div class="stats-grid anim-2">
+            <div class="stat-card blue"><div class="stat-icon-wrap bg-blue">🗂️</div><div class="stat-label">Total Unit (Fisik)</div><div class="stat-value" id="totFisik">0</div></div>
+            <div class="stat-card emerald"><div class="stat-icon-wrap bg-emerald">💰</div><div class="stat-label">Nilai Aset (HPP)</div><div class="stat-value" id="totAset">Rp 0</div></div>
+        </div>
+
+        <div class="card anim-3" style="margin-top:20px">
+            <div class="card-table-header"><div><div class="card-title">📄 Rincian Valuasi Barang</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>Barang</th><th>Kategori</th><th>Stok Toko</th><th>Stok Gudang</th><th>Total Unit</th><th>HPP (Beli)</th><th>Total Valuasi</th></tr></thead>
+                <tbody id="tbl-lap"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const LaporanStok = {
+    async init() {
+        const data = await API.get('/barang');
+        
+        let fisik = 0;
+        let aset = 0;
+        data.forEach(b => {
+             const tot = parseInt(b.total_stok||0);
+             fisik += tot;
+             aset += (tot * parseFloat(b.harga_beli||0));
+             b.valuasi = (tot * parseFloat(b.harga_beli||0));
+        });
+
+        // Urutkan nilai valuasi terbesar ke terkecil
+        data.sort((a,b) => b.valuasi - a.valuasi);
+
+        document.getElementById('totFisik').textContent = fisik.toLocaleString('id-ID');
+        document.getElementById('totAset').textContent = API.formatRupiah(aset);
+
+        API.renderTable('tbl-lap', data, [
+            { key: 'nama_barang', label: 'Barang', format: v => `<span style="font-weight:600">${v}</span>` },
+            { key: 'kategori',    label: 'Kategori', format: (v, r) => r.kategori?.nama_kategori || '-' },
+            { key: 'stok_toko',   label: 'Stok Toko' },
+            { key: 'stok_gudang', label: 'Stok Gudang' },
+            { key: 'total_stok',  label: 'Total Unit', format: v => `<span style="color:var(--blue);font-weight:700">${v}</span>` },
+            { key: 'harga_beli',  label: 'HPP', format: v => API.formatRupiah(v) },
+            { key: 'valuasi',     label: 'Valuasi', format: v => `<span style="color:var(--emerald);font-weight:700">${API.formatRupiah(v)}</span>` },
+        ]);
+    }
+};
+</script>
+</body>
+</html>

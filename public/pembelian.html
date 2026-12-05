@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pembelian — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('pembelian');</script>
+</head>
+<body onload="RBAC.injectSidebar('pembelian'); RBAC.injectTopbar(); PembelianPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Pembelian</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Data Pembelian</h1><p>Catat pembelian barang dari supplier.</p></div>
+            <button class="btn btn-primary" id="btnTambahPembelian">+ Tambah Pembelian</button>
+        </div>
+        <div class="card anim-2">
+            <div class="card-table-header"><div><div class="card-title">🛒 Riwayat Pembelian</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>ID</th><th>Supplier</th><th>Tanggal</th><th>Total</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-pembelian"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="ui.js"></script>
+<script src="api.js"></script>
+<script>
+const PembelianPage = {
+    supplierList: [],
+    barangList: [],
+
+    async render() {
+        const data = await API.get('/pembelian');
+        API.renderTable('tbl-pembelian', data, [
+            { key: 'id_pembelian',     label: 'ID' },
+            { key: 'supplier',         label: 'Supplier', format: (v, row) => row.supplier?.nama_supplier || row.id_supplier || '-' },
+            { key: 'tanggal_pembelian',label: 'Tanggal' },
+            { key: 'total_pembelian',  label: 'Total', format: v => `<span style="color:var(--blue);font-weight:600">${API.formatRupiah(v)}</span>` }
+        ], [
+            { label: 'Hapus', action: 'hapus', style: 'color:var(--rose)' }
+        ]);
+    },
+
+    getSupplierOpts() {
+        return '<option value="">— Pilih Supplier —</option>' + this.supplierList.map(s =>
+            `<option value="${s.id_supplier}">${s.nama_supplier}</option>`).join('');
+    },
+
+    getBarangOpts() {
+        return '<option value="">— Pilih Barang —</option>' + this.barangList.map(b =>
+            `<option value="${b.id_barang}" data-harga="${b.harga_beli}">${b.nama_barang} (Stok: ${b.total_stok})</option>`).join('');
+    },
+
+    openForm() {
+        const today = new Date().toISOString().split('T')[0];
+        UI.showModal('🛒 Tambah Pembelian',
+            `<div class="form-group"><label class="form-label">Supplier</label>
+                <select class="form-control" name="id_supplier">${this.getSupplierOpts()}</select></div>
+             <div class="form-group"><label class="form-label">Tanggal Pembelian</label>
+                <input type="date" class="form-control" name="tanggal_pembelian" value="${today}"></div>
+             <div class="form-group"><label class="form-label">Barang</label>
+                <select class="form-control" name="id_barang" onchange="PembelianPage.onBarangChange(this)">${this.getBarangOpts()}</select></div>
+             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div class="form-group"><label class="form-label">Jumlah</label>
+                    <input type="number" class="form-control" name="jumlah" value="1" min="1" oninput="PembelianPage.hitungTotal()"></div>
+                <div class="form-group"><label class="form-label">Harga Beli / Unit (Rp)</label>
+                    <input type="number" class="form-control" id="hargaBeli" name="harga_beli" placeholder="0" oninput="PembelianPage.hitungTotal()"></div>
+             </div>
+             <div style="background:var(--surface-2,#f8fafc);border-radius:10px;padding:12px 16px;border:1px solid var(--border)">
+                <div style="display:flex;justify-content:space-between;font-size:1.1rem">
+                    <span>Total:</span><strong id="totalBeli" style="color:var(--blue)">Rp 0</strong>
+                </div>
+             </div>`,
+            'Simpan Pembelian',
+            async () => {
+                const f = UI.getFormData();
+                if (!f.id_barang) { alert('Pilih barang!'); return false; }
+                if (!f.jumlah || !f.harga_beli) { alert('Jumlah dan harga wajib diisi!'); return false; }
+                const res = await API.post('/pembelian', {
+                    id_supplier:       f.id_supplier || null,
+                    id_pengguna:       localStorage.getItem('arc_user_id') || null,
+                    tanggal_pembelian: f.tanggal_pembelian,
+                    items: [{ id_barang: f.id_barang, jumlah: parseInt(f.jumlah), harga_beli: parseInt(f.harga_beli) }]
+                });
+                if (!res.success) { alert('Gagal simpan: ' + (res.message||'')); return false; }
+                this.render();
+            }
+        );
+    },
+
+    onBarangChange(sel) {
+        const harga = sel.options[sel.selectedIndex].dataset.harga || '';
+        const el = document.getElementById('hargaBeli');
+        if (el) { el.value = harga; this.hitungTotal(); }
+    },
+
+    hitungTotal() {
+        const j = parseInt(document.querySelector('[name="jumlah"]')?.value || 0);
+        const h = parseInt(document.getElementById('hargaBeli')?.value || 0);
+        const el = document.getElementById('totalBeli');
+        if (el) el.textContent = API.formatRupiah(j * h);
+    },
+
+    async init() {
+        [this.supplierList, this.barangList] = await Promise.all([API.get('/supplier'), API.get('/barang')]);
+        this.render();
+        document.getElementById('btnTambahPembelian').onclick = () => this.openForm();
+        document.getElementById('tbl-pembelian').addEventListener('click', e => {
+            const btn = e.target.closest('.arc-action');
+            if (!btn) return;
+            if (btn.dataset.action === 'hapus') {
+                UI.showConfirm('Hapus data pembelian ini?', async () => {
+                    await API.delete('/pembelian/' + btn.dataset.id);
+                    this.render();
+                });
+            }
+        });
+    }
+};
+</script>
+</body>
+</html>

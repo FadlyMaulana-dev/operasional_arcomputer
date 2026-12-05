@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Barang;
+use App\Models\Kategori;
+use App\Models\MutasiStok;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class BarangController extends Controller
+{
+    public function index(Request $request)
+    {
+        $search = $request->query('search');
+        $kategoriId = $request->query('kategori');
+        $statusActive = $request->query('status_active'); // 'semua', 'aktif', 'nonaktif'
+
+        $query = DB::table('barang as b')
+            ->leftJoin('kategori as k', 'k.id_kategori', '=', 'b.id_kategori')
+            ->select(
+                'b.id_barang',
+                'b.barcode',
+                'b.nama_barang',
+                'b.is_active',
+                'b.merek',
+                'b.tipe',
+                'b.satuan',
+                'b.spesifikasi',
+                'k.id_kategori',
+                'k.nama_kategori',
+                'b.harga_beli',
+                'b.harga_jual',
+                'b.stok_gudang',
+                'b.stok_toko',
+                'b.total_stok',
+                'b.stok_minimum',
+                DB::raw("CASE WHEN b.total_stok <= COALESCE(b.stok_minimum, 5) THEN 'Stok Menipis' ELSE 'Aman' END AS status_stok")
+            );
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('b.id_barang', 'like', "%{$search}%")
+                  ->orWhere('b.barcode', 'like', "%{$search}%")
+                  ->orWhere('b.nama_barang', 'like', "%{$search}%")
+                  ->orWhere('b.merek', 'like', "%{$search}%")
+                  ->orWhere('b.tipe', 'like', "%{$search}%");
+            });
+        }
+
+        if ($kategoriId) {
+            $query->where('b.id_kategori', $kategoriId);
+        }
+
+        if ($statusActive === 'aktif') {
+            $query->where('b.is_active', 1);
+        } elseif ($statusActive === 'nonaktif') {
+            $query->where('b.is_active', 0);
+        }
+
+        $barangs = $query->orderBy('b.nama_barang')->get();
+        $kategoriList = DB::table('kategori')->orderBy('nama_kategori')->get();
+
+        return Inertia::render('barang/index', [
+            'barangs' => $barangs,
+            'kategoriList' => $kategoriList,
+            'filters' => [
+                'search' => $search,
+                'kategori' => $kategoriId,
+                'status_active' => $statusActive ?? 'semua',
+            ]
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'id_barang' => 'required|string|max:25|unique:barang,id_barang',
+            'barcode' => 'nullable|string|max:50',
+            'nama_barang' => 'required|string|max:100',
+            'id_kategori' => 'nullable|string|max:25|exists:kategori,id_kategori',
+            'merek' => 'nullable|string|max:50',
+            'tipe' => 'nullable|string|max:50',
+            'satuan' => 'nullable|string|max:30',
+            'spesifikasi' => 'nullable|string',
+            'harga_beli' => 'required|numeric|min:0',
+            'harga_jual' => 'required|numeric|min:0',
+            'stok_gudang' => 'nullable|integer|min:0',
+            'stok_minimum' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $stokGudang = (int) ($validated['stok_gudang'] ?? 0);
+        $stokToko = 0;
+        $totalStok = $stokGudang + $stokToko;
+        $stokMin = (int) ($validated['stok_minimum'] ?? 5);
+
+        DB::transaction(function () use ($validated, $stokGudang, $stokToko, $totalStok, $stokMin, $request) {
+            DB::table('barang')->insert([
+                'id_barang' => $validated['id_barang'],
+                'barcode' => $validated['barcode'] ?? null,
+                'nama_barang' => $validated['nama_barang'],
+                'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
+                'id_kategori' => $validated['id_kategori'] ?? null,
+                'merek' => $validated['merek'] ?? null,
+                'tipe' => $validated['tipe'] ?? null,
+                'satuan' => $validated['satuan'] ?? 'Pcs',
+                'spesifikasi' => $validated['spesifikasi'] ?? null,
+                'harga_beli' => $validated['harga_beli'],
+                'harga_jual' => $validated['harga_jual'],
+                'stok_gudang' => $stokGudang,
+                'stok_toko' => $stokToko,
+                'total_stok' => $totalStok,
+                'stok_minimum' => $stokMin
+            ]);
+
+            if ($stokGudang > 0) {
+                $idMutasi = 'INIT-' . date('YmdHis') . '-' . strtoupper(Str::random(3));
+                DB::table('mutasi_stok')->insert([
+                    'id_mutasi' => substr($idMutasi, 0, 25),
+                    'id_barang' => $validated['id_barang'],
+                    'tanggal_mutasi' => date('Y-m-d'),
+                    'jenis_mutasi' => 'Masuk',
+                    'jumlah' => $stokGudang,
+                    'lokasi_asal' => 'Saldo Awal',
+                    'lokasi_tujuan' => 'Gudang Utama',
+                    'keterangan' => 'Stok awal pendaftaran barang'
+                ]);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Barang baru berhasil ditambahkan.');
+    }
+
+    public function update(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'barcode' => 'nullable|string|max:50',
+            'nama_barang' => 'required|string|max:100',
+            'id_kategori' => 'nullable|string|max:25|exists:kategori,id_kategori',
+            'merek' => 'nullable|string|max:50',
+            'tipe' => 'nullable|string|max:50',
+            'satuan' => 'nullable|string|max:30',
+            'spesifikasi' => 'nullable|string',
+            'harga_beli' => 'required|numeric|min:0',
+            'harga_jual' => 'required|numeric|min:0',
+            'stok_minimum' => 'nullable|integer|min:0',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        DB::table('barang')->where('id_barang', $id)->update([
+            'barcode' => $validated['barcode'] ?? null,
+            'nama_barang' => $validated['nama_barang'],
+            'id_kategori' => $validated['id_kategori'] ?? null,
+            'merek' => $validated['merek'] ?? null,
+            'tipe' => $validated['tipe'] ?? null,
+            'satuan' => $validated['satuan'] ?? 'Pcs',
+            'spesifikasi' => $validated['spesifikasi'] ?? null,
+            'harga_beli' => $validated['harga_beli'],
+            'harga_jual' => $validated['harga_jual'],
+            'stok_minimum' => $validated['stok_minimum'] ?? 5,
+            'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
+        ]);
+
+        return redirect()->back()->with('success', 'Data barang berhasil diperbarui.');
+    }
+
+    public function toggleActive($id)
+    {
+        $barang = DB::table('barang')->where('id_barang', $id)->first();
+        if (!$barang) {
+            return redirect()->back()->with('error', 'Barang tidak ditemukan.');
+        }
+
+        DB::table('barang')->where('id_barang', $id)->update([
+            'is_active' => !$barang->is_active
+        ]);
+
+        $status = !$barang->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        return redirect()->back()->with('success', "Barang {$barang->nama_barang} berhasil {$status}.");
+    }
+
+    public function destroy($id)
+    {
+        $hasPenjualan = DB::table('detail_penjualan')->where('id_barang', $id)->exists();
+        $hasPembelian = DB::table('detail_pembelian')->where('id_barang', $id)->exists();
+        $hasMutasi = DB::table('mutasi_stok')->where('id_barang', $id)->exists();
+        $hasTransfer = DB::table('transfer_barang')->where('id_barang', $id)->exists();
+        $hasOpname = DB::table('stock_opname')->where('id_barang', $id)->exists();
+
+        // Aturan: Barang yang sudah digunakan dalam transaksi dinonaktifkan tanpa menghapus riwayatnya
+        if ($hasPenjualan || $hasPembelian || $hasMutasi || $hasTransfer || $hasOpname) {
+            DB::table('barang')->where('id_barang', $id)->update(['is_active' => 0]);
+            return redirect()->back()->with('success', 'Barang memiliki riwayat transaksi/mutasi, sehingga statusnya otomatis dinonaktifkan tanpa menghapus data riwayat transaksi.');
+        }
+
+        DB::table('barang')->where('id_barang', $id)->delete();
+        return redirect()->back()->with('success', 'Barang berhasil dihapus secara permanen.');
+    }
+}

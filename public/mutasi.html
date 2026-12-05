@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mutasi Stok — AR Computer</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="role.js"></script>
+    <script>RBAC.requirePermission('mutasi');</script>
+</head>
+<body onload="RBAC.injectSidebar('mutasi'); RBAC.injectTopbar(); MutasiPage.init();">
+<aside class="sidebar" id="app-sidebar"></aside>
+<div class="main">
+    <header class="topbar">
+        <div class="topbar-left">
+            <span style="font-size:1.2rem;cursor:pointer;color:var(--text-secondary)">☰</span>
+            <div class="breadcrumb"><a href="index.html" style="color:var(--text-secondary)">Dashboard</a><span class="breadcrumb-sep">›</span><span class="topbar-title">Mutasi Stok</span></div>
+        </div>
+        <div class="topbar-right">
+            <div class="topbar-icon-btn">🔔<span class="badge-dot"></span></div>
+            <div class="topbar-user"><div class="topbar-avatar" id="topbar-avatar"></div><div class="topbar-user-info" id="topbar-user-info"></div></div>
+        </div>
+    </header>
+    <main class="page-content">
+        <div class="page-header anim-1">
+            <div><h1>Catatan Mutasi Stok</h1><p>Riwayat penyesuaian stok manual (Barang Masuk/Keluar).</p></div>
+            <button class="btn btn-primary" id="btnManualMutasi">+ Mutasi Manual</button>
+        </div>
+
+        <div class="card anim-2" style="margin-top:20px">
+            <div class="card-table-header"><div><div class="card-title">🔄 Riwayat Mutasi</div></div></div>
+            <div class="card-table-body">
+                <table><thead><tr><th>Waktu</th><th>ID Mutasi</th><th>Barang</th><th>Jenis</th><th>Jumlah</th><th>Keterangan</th></tr></thead>
+                <tbody id="tbl-mutasi"></tbody></table>
+            </div>
+        </div>
+    </main>
+</div>
+<script src="api.js"></script>
+<script>
+const MutasiPage = {
+    barangList: [],
+
+    getBarangOpts() {
+        return '<option value="">— Pilih Barang —</option>' + this.barangList.map(b =>
+            `<option value="${b.id_barang}">${b.nama_barang} (Tersedia: ${b.total_stok})</option>`).join('');
+    },
+
+    async render() {
+        const data = await API.get('/mutasi_stok');
+        API.renderTable('tbl-mutasi', data, [
+            { key: 'tanggal_mutasi', label: 'Waktu' },
+            { key: 'id_mutasi',      label: 'ID Mutasi' },
+            { key: 'nama_barang',    label: 'Barang', format: (v,r) => `<span style="font-weight:600">${v || r.id_barang}</span>` },
+            { key: 'jenis_mutasi',   label: 'Jenis', format: v => {
+                if(v === 'Masuk') return '<span class="status-pill pill-success">Masuk (+)'+'</span>';
+                return '<span class="status-pill pill-danger">Keluar (-)</span>';
+            }},
+            { key: 'jumlah',         label: 'Jumlah', format: v => `<strong>${v}</strong>` },
+            { key: 'keterangan',     label: 'Keterangan' }
+        ]);
+    },
+
+    openForm() {
+        UI.showModal('🔄 Input Mutasi Manual',
+            `<div class="form-group"><label class="form-label">Barang</label>
+                <select class="form-control" name="id_barang">${this.getBarangOpts()}</select></div>
+             <div class="form-group"><label class="form-label">Jenis Mutasi</label>
+                <select class="form-control" name="jenis_mutasi">
+                    <option value="Masuk">Barang Masuk (+)</option><option value="Keluar">Barang Keluar (-)</option>
+                </select></div>
+             <div class="form-group"><label class="form-label">Jumlah</label>
+                <input type="number" class="form-control" name="jumlah" value="1" min="1"></div>
+             <div class="form-group"><label class="form-label">Keterangan</label>
+                <textarea class="form-control" name="keterangan" rows="2" placeholder="Cth: Penyesuaian stok opname"></textarea></div>`,
+            'Simpan Mutasi',
+            async () => {
+                const f = UI.getFormData();
+                if (!f.id_barang) { alert('Pilih barang!'); return false; }
+                if (!f.jumlah || parseInt(f.jumlah) < 1) { alert('Jumlah tidak valid!'); return false; }
+                
+                const res = await API.post('/mutasi_stok', f);
+                if (!res.success) { alert('Gagal: ' + (res.message||'Terjadi kesalahan server')); return false; }
+                
+                // reload data barang utk update sisa stok
+                this.barangList = await API.get('/barang');
+                this.render();
+            }
+        );
+    },
+
+    async init() {
+        this.barangList = await API.get('/barang');
+        this.render();
+        document.getElementById('btnManualMutasi').onclick = () => this.openForm();
+    }
+};
+</script>
+</body>
+</html>

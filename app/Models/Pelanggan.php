@@ -13,4 +13,19 @@ class Pelanggan extends Model
     public $timestamps = false;
 
     protected $fillable = ['id_pelanggan', 'nama_pelanggan', 'no_hp', 'email', 'alamat'];
+
+    public function perangkats()
+    {
+        return $this->hasMany(PerangkatPelanggan::class, 'id_pelanggan', 'id_pelanggan');
+    }
+
+    public function servisList()
+    {
+        return $this->hasMany(Servis::class, 'id_pelanggan', 'id_pelanggan');
+    }
+
+    public function penjualans()
+    {
+        return $this->hasMany(Penjualan::class, 'id_pelanggan', 'id_pelanggan');
+    }
 }

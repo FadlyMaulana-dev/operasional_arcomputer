@@ -1,5 +1,4 @@
 import { Head, Link, usePage, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
 import { useState } from 'react';
 import type { User } from '@/types';
 import {
@@ -11,7 +10,6 @@ import {
     ArrowRight,
     TrendingUp,
     TrendingDown,
-    Filter,
     Clock,
     RefreshCw,
     ShieldAlert,
@@ -75,7 +73,7 @@ export default function Dashboard() {
 
     // Normalisasikan default tab sesuai peran pengguna
     const getInitialTab = (): RoleTab => {
-        if (userRole === 'service' || userRole === 'teknisi') return 'service';
+        if (userRole === 'service' || userRole === 'servise' || userRole === 'teknisi') return 'service';
         if (userRole === 'penjualan' || userRole === 'kasir') return 'penjualan';
         if (userRole === 'gudang') return 'gudang';
         return 'pemilik';
@@ -165,10 +163,10 @@ export default function Dashboard() {
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AR Computer', href: '/dashboard' }, { title: 'Dashboard', href: '/dashboard' }]}>
+        <>
             <Head title={`Dashboard ${roleBadges[activeTab].label}`} />
             
-            <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8 bg-slate-50/70 min-h-[calc(100vh-4rem)]">
+            <div className="operational-page">
 
                 {/* Top Control Bar: Header & Role Switcher */}
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs">
@@ -187,9 +185,12 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    {/* Role View Tabs */}
+                    {userRole === 'pemilik' && <select aria-label="Filter cabang" value={selectedLokasi} onChange={e => handleFilterLokasi(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                        <option value="semua">Semua cabang</option>
+                        {lokasiList.map((loc: any) => <option key={loc.id_toko} value={loc.id_toko}>{loc.nama_toko}</option>)}
+                    </select>}
                     <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/80">
-                        {(['pemilik', 'gudang', 'penjualan', 'service'] as RoleTab[]).map((tab) => {
+                        {(['pemilik', 'gudang', 'penjualan', 'service'] as RoleTab[]).filter(tab => userRole === "pemilik" || tab === getInitialTab()).map((tab) => {
                             const badge = roleBadges[tab];
                             const Icon = badge.icon;
                             const isActive = activeTab === tab;
@@ -259,7 +260,7 @@ export default function Dashboard() {
                                     <div className="text-xl sm:text-2xl font-black text-indigo-700 mt-1">
                                         {formatRupiah(displayStats.totalNilaiAset)}
                                     </div>
-                                    <p className="text-xs text-slate-500 mt-0.5">{displayStats.totalBarang} SKU aktif di semua lokasi</p>
+                                    <p className="text-xs text-slate-500 mt-0.5">{displayStats.totalBarang} SKU aktif dalam katalog</p>
                                 </div>
                                 <Link href="/stok?tab=semua" className="flex items-center text-xs font-semibold text-indigo-600 mt-4 hover:underline">
                                     Lihat Persediaan <ArrowRight className="w-3.5 h-3.5 ml-1" />
@@ -509,22 +510,7 @@ export default function Dashboard() {
                     <div className="space-y-6">
                         {/* Filter Lokasi & Shortcut Aksi Gudang */}
                         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
-                            <div className="flex items-center gap-2">
-                                <Filter className="w-4 h-4 text-slate-500" />
-                                <span className="text-xs font-bold text-slate-700">Filter Lokasi Gudang:</span>
-                                <select
-                                    value={selectedLokasi}
-                                    onChange={(e) => handleFilterLokasi(e.target.value)}
-                                    className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer"
-                                >
-                                    <option value="semua">Semua Lokasi Penyimpanan</option>
-                                    {lokasiList.map((loc: any) => (
-                                        <option key={loc.id_toko} value={loc.id_toko}>
-                                            {loc.nama_toko} {loc.is_pusat ? '(Pusat)' : ''}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+
 
                             <div className="flex items-center gap-2">
                                 <Link
@@ -725,10 +711,10 @@ export default function Dashboard() {
                                     <div className="space-y-2.5">
                                         {barangDiBawahMinimum.length > 0 ? (
                                             barangDiBawahMinimum.map((b: any) => (
-                                                <div key={b.id_barang} className="p-3 rounded-xl border border-amber-100 bg-amber-50/30 flex items-center justify-between text-xs">
+                                                <div key={b.id_toko + b.id_barang} className="p-3 rounded-xl border border-amber-100 bg-amber-50/30 flex items-center justify-between text-xs">
                                                     <div>
                                                         <div className="font-bold text-slate-900">{b.nama_barang}</div>
-                                                        <div className="text-[10px] text-slate-500 font-mono">Min: {b.stok_minimum} • {b.nama_kategori}</div>
+                                                        <div className="text-[10px] text-slate-500 font-mono">{b.nama_toko} / Min: {b.stok_minimum} • {b.nama_kategori}</div>
                                                     </div>
                                                     <div className="text-right">
                                                         <div className="font-black text-rose-600 text-sm">{b.total_stok} {b.satuan || 'Pcs'}</div>
@@ -1305,7 +1291,13 @@ export default function Dashboard() {
                     </div>
                 </div>
             )}
-        </AppLayout>
+        </>
     );
 }
 
+Dashboard.layout = {
+    breadcrumbs: [
+        { title: 'AR Computer', href: '/dashboard' },
+        { title: 'Dashboard', href: '/dashboard' },
+    ],
+};

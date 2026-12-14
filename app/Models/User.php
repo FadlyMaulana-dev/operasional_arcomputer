@@ -27,7 +27,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['id_pengguna', 'username', 'password', 'role'])]
+#[Fillable(['id_pengguna', 'username', 'password', 'role', 'id_cabang'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -36,6 +36,13 @@ class User extends Authenticatable implements PasskeyUser
 
     protected $table = 'pengguna';
     protected $primaryKey = 'id_pengguna';
+    public $timestamps = false;
+
+    public function cabangAktif(): bool
+    {
+        return $this->role === 'pemilik' || Toko::where('id_toko', $this->id_cabang)->where('is_active', 1)->exists();
+    }
+
     public $incrementing = false;
     protected $keyType = 'string';
 

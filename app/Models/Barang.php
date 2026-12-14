@@ -33,4 +33,19 @@ class Barang extends Model
     {
         return $this->belongsTo(Kategori::class, 'id_kategori', 'id_kategori');
     }
+
+    public function persediaanLokasis()
+    {
+        return $this->hasMany(PersediaanLokasi::class, 'id_barang', 'id_barang');
+    }
+
+    public function batasMinimumStoks()
+    {
+        return $this->hasMany(BatasMinimumStok::class, 'id_barang', 'id_barang');
+    }
+
+    public function mutasiStoks()
+    {
+        return $this->hasMany(MutasiStok::class, 'id_barang', 'id_barang');
+    }
 }

@@ -8,7 +8,7 @@ use App\Models\MutasiStok;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use App\Services\InventoryService;
 
 class BarangController extends Controller
 {
@@ -61,9 +61,22 @@ class BarangController extends Controller
         }
 
         $barangs = $query->orderBy('b.nama_barang')->get();
+        if ($id = $request->user()->id_cabang) {
+            $stocks = DB::table('stok_per_toko')->where('id_toko', $id)->pluck('jumlah', 'id_barang');
+            $minima = DB::table('batas_minimum_stok')->where('id_cabang', $id)->pluck('jumlah_minimum', 'id_barang');
+            $pusat = $id === InventoryService::getGudangPusat()->id_toko;
+            foreach ($barangs as $item) {
+                $item->total_stok = (int) ($stocks[$item->id_barang] ?? 0);
+                $item->stok_gudang = $pusat ? $item->total_stok : 0;
+                $item->stok_toko = $pusat ? 0 : $item->total_stok;
+                $item->stok_minimum = $minima[$item->id_barang] ?? $item->stok_minimum;
+                $item->status_stok = $item->total_stok <= ($item->stok_minimum ?? 5) ? 'Stok Menipis' : 'Aman';
+            }
+        }
         $kategoriList = DB::table('kategori')->orderBy('nama_kategori')->get();
 
         return Inertia::render('barang/index', [
+            'userBranch' => $request->user()->id_cabang,
             'barangs' => $barangs,
             'kategoriList' => $kategoriList,
             'filters' => [
@@ -117,17 +130,15 @@ class BarangController extends Controller
             ]);
 
             if ($stokGudang > 0) {
-                $idMutasi = 'INIT-' . date('YmdHis') . '-' . strtoupper(Str::random(3));
-                DB::table('mutasi_stok')->insert([
-                    'id_mutasi' => substr($idMutasi, 0, 25),
-                    'id_barang' => $validated['id_barang'],
-                    'tanggal_mutasi' => date('Y-m-d'),
-                    'jenis_mutasi' => 'Masuk',
-                    'jumlah' => $stokGudang,
-                    'lokasi_asal' => 'Saldo Awal',
-                    'lokasi_tujuan' => 'Gudang Utama',
-                    'keterangan' => 'Stok awal pendaftaran barang'
-                ]);
+                InventoryService::adjustStock(
+                    idBarang: $validated['id_barang'],
+                    idToko: $request->user()->id_cabang ?? InventoryService::getGudangPusat()->id_toko,
+                    qtyDelta: $stokGudang,
+                    jenisMutasi: 'Masuk',
+                    rujukanTransaksi: 'INIT-'.$validated['id_barang'],
+                    keterangan: 'Stok awal pendaftaran barang',
+                    lokasiAsal: 'Saldo Awal'
+                );
             }
         });
 
@@ -160,7 +171,7 @@ class BarangController extends Controller
             'spesifikasi' => $validated['spesifikasi'] ?? null,
             'harga_beli' => $validated['harga_beli'],
             'harga_jual' => $validated['harga_jual'],
-            'stok_minimum' => $validated['stok_minimum'] ?? 5,
+            ...($request->user()->role === 'pemilik' ? ['stok_minimum' => $validated['stok_minimum'] ?? 5] : []),
             'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
         ]);
 

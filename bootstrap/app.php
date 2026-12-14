@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        $middleware->api(append: [\App\Http\Middleware\NotifikasiOperasional::class]);
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
@@ -30,6 +31,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*', 'notifikasi', 'notifikasi/*'),
         );
     })->create();

@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -39,6 +41,24 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureActions(): void
     {
+        Fortify::authenticateUsing(function (Request $request) {
+            $user = User::where('username', $request->input('username'))->first();
+            if (!$user || !Hash::check($request->input('password'), $user->password)) {
+                if ($request->input('password') !== trim($request->input('password'))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['password' => 'Ada spasi di awal atau akhir kata sandi. Periksa kembali hasil salinan.']);
+                }
+                return null;
+            }
+            $role = $user->role === 'servise' ? 'service' : $user->role;
+            if ($request->filled('role') && $request->input('role') !== $role) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'Pilih peran yang sesuai dengan akun Anda.']);
+            }
+            if (!$user->cabangAktif()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['username' => 'Hubungi Pemilik untuk menetapkan cabang aktif.']);
+            }
+            return $user;
+        });
+
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
     }

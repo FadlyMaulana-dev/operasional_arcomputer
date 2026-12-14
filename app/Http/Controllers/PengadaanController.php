@@ -2,34 +2,33 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Toko;
+use App\Models\SuratJalan;
 use App\Services\InventoryService;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Exception;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
 
 class PengadaanController extends Controller
 {
-    /**
-     * Tampilan utama Pengadaan & Pembelian
-     * Menggunakan Gudang Pusat dinamis (bukan hardcoded Bantul).
-     */
     public function index(Request $request)
     {
         $activeTab = $request->query('tab', 'pengajuan');
         $search = $request->query('search');
         $user = Auth::user();
         $userRole = $user->role ?? 'gudang';
+        $canReview = $userRole === 'pemilik' || ($userRole === 'gudang' && DB::table('toko')->where('id_toko', $user->id_cabang)->value('is_pusat'));
+        $canBuy = in_array($userRole, ['pemilik', 'gudang'], true);
 
         $gudangPusat = InventoryService::getGudangPusat();
 
-        // 1. Data Pengajuan Kebutuhan Barang
-        $pengajuanQuery = DB::table('pengajuan_kebutuhan as pk')
+        // 1. Data Pengajuan Kebutuhan Barang (+ detail baris pengajuan)
+        $pengajuanQuery = DB::table('pengajuan_kebutuhan as pk')->when($canReview ? null : $user->id_cabang, fn ($q, $id) => $q->where('pk.id_cabang_pemohon', $id))
             ->join('barang as b', 'b.id_barang', '=', 'pk.id_barang')
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'pk.id_pengguna')
+            ->leftJoin('toko as t', 't.id_toko', '=', 'pk.id_cabang_pemohon')
             ->select(
                 'pk.*',
                 'b.nama_barang',
@@ -37,41 +36,56 @@ class PengadaanController extends Controller
                 'b.satuan',
                 'b.harga_beli',
                 'b.stok_minimum',
-                'b.total_stok',
-                'u.username as nama_pemohon'
+                DB::raw($canReview ? 'b.total_stok' : 'NULL as total_stok'),
+                'u.username as nama_pemohon',
+                't.nama_toko as nama_cabang_pemohon'
             );
 
         if ($search) {
             $pengajuanQuery->where(function ($q) use ($search) {
                 $q->where('pk.id_pengajuan', 'like', "%{$search}%")
+                  ->orWhere('pk.nomor_pengajuan', 'like', "%{$search}%")
                   ->orWhere('b.nama_barang', 'like', "%{$search}%")
                   ->orWhere('pk.lokasi_pemohon', 'like', "%{$search}%");
             });
         }
         $rawPengajuan = $pengajuanQuery->orderBy('pk.created_at', 'desc')->get();
 
-        // Tambahkan stok real-time gudang pusat ke setiap pengajuan
-        $daftarPengajuan = $rawPengajuan->map(function ($p) use ($gudangPusat) {
+        $pengajuanIds = $rawPengajuan->pluck('id_pengajuan');
+        $detailPengajuanMap = DB::table('detail_pengajuan_kebutuhan as dpk')
+            ->join('barang as b', 'b.id_barang', '=', 'dpk.id_barang')
+            ->whereIn('dpk.id_pengajuan', $pengajuanIds)
+            ->select('dpk.*', 'b.nama_barang', 'b.satuan')
+            ->get()
+            ->groupBy('id_pengajuan');
+
+        $daftarPengajuan = $rawPengajuan->map(function ($p) use ($gudangPusat, $detailPengajuanMap, $canReview) {
             $stokPusat = DB::table('stok_per_toko')
                 ->where('id_barang', $p->id_barang)
                 ->where('id_toko', $gudangPusat->id_toko)
                 ->value('jumlah');
 
-            $p->stok_pusat_tersedia = (int) ($stokPusat ?? 0);
+            $p->satu_cabang = $p->id_cabang_pemohon === $gudangPusat->id_toko;
+            $p->stok_pusat_tersedia = $canReview ? (int) ($stokPusat ?? 0) : null;
             $p->nama_gudang_pusat = $gudangPusat->nama_toko;
+            $p->details = $detailPengajuanMap[$p->id_pengajuan] ?? [];
             return $p;
         });
 
         // 2. Data PO (Pembelian) & Usulan Persetujuan
-        $poQuery = DB::table('pembelian as p')
+        $poQuery = DB::table('pembelian as p')->when(auth()->user()->id_cabang, fn ($q, $id) => $q->where('p.id_cabang_penerima', $id))->when(!$canBuy, fn ($q) => $q->whereRaw('1=0'))
             ->leftJoin('supplier as s', 's.id_supplier', '=', 'p.id_supplier')
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'p.id_pengguna')
+            ->leftJoin('toko as tc', 'tc.id_toko', '=', 'p.id_cabang_penerima')
             ->select(
                 'p.id_pembelian',
+                'p.nomor_pesanan',
                 'p.tanggal_pembelian',
                 'p.id_supplier',
                 's.nama_supplier',
                 's.no_hp as no_hp_supplier',
+                'p.id_cabang_penerima',
+                'tc.nama_toko as nama_cabang_penerima',
                 'p.id_pengguna',
                 'u.username as diajukan_oleh',
                 'p.total_pembelian',
@@ -82,6 +96,7 @@ class PengadaanController extends Controller
         if ($search) {
             $poQuery->where(function ($q) use ($search) {
                 $q->where('p.id_pembelian', 'like', "%{$search}%")
+                  ->orWhere('p.nomor_pesanan', 'like', "%{$search}%")
                   ->orWhere('s.nama_supplier', 'like', "%{$search}%");
             });
         }
@@ -89,7 +104,6 @@ class PengadaanController extends Controller
         $daftarPo = $poQuery->orderBy('p.tanggal_pembelian', 'desc')->orderBy('p.id_pembelian', 'desc')->get();
         $poIds = $daftarPo->pluck('id_pembelian');
 
-        // Ambil detail item pembelian & progres penerimaan barang
         $poDetails = DB::table('detail_pembelian as dp')
             ->join('barang as b', 'b.id_barang', '=', 'dp.id_barang')
             ->whereIn('dp.id_pembelian', $poIds)
@@ -113,63 +127,79 @@ class PengadaanController extends Controller
                 $rec = $penerimaanAgg->first(function ($r) use ($po, $item) {
                     return $r->id_pembelian === $po->id_pembelian && $r->id_barang === $item->id_barang;
                 });
-                $item->total_diterima_layak = $rec ? (int)$rec->total_diterima_layak : 0;
-                $item->total_ditolak = $rec ? (int)$rec->total_ditolak : 0;
+                $item->total_diterima_layak = $rec ? (int) $rec->total_diterima_layak : 0;
+                $item->total_ditolak = $rec ? (int) $rec->total_ditolak : 0;
                 $item->sisa_belum_diterima = max(0, $item->jumlah - $item->total_diterima_layak);
                 return $item;
             });
             $po->items = $itemsEnhanced;
-            $po->semua_diterima = $itemsEnhanced->isNotEmpty() && $itemsEnhanced->every(fn($i) => $i->sisa_belum_diterima === 0);
+            $po->semua_diterima = $itemsEnhanced->isNotEmpty() && $itemsEnhanced->every(fn ($i) => $i->sisa_belum_diterima === 0);
             return $po;
         });
 
         // 3. Riwayat Penerimaan Barang Fisik
-        $riwayatPenerimaan = DB::table('penerimaan_barang as pb')
+        $riwayatPenerimaan = DB::table('penerimaan_barang as pb')->when(!$canBuy, fn ($q) => $q->whereRaw('1=0'))
+            ->when($user->id_cabang, fn ($q, $id) => $q->whereIn('pb.id_pembelian', DB::table('pembelian')->select('id_pembelian')->where('id_cabang_penerima', $id)))
             ->join('barang as b', 'b.id_barang', '=', 'pb.id_barang')
             ->leftJoin('pembelian as p', 'p.id_pembelian', '=', 'pb.id_pembelian')
             ->leftJoin('supplier as s', 's.id_supplier', '=', 'p.id_supplier')
-            ->select(
-                'pb.*',
-                'b.nama_barang',
-                'b.satuan',
-                's.nama_supplier'
-            )
+            ->select('pb.*', 'b.nama_barang', 'b.satuan', 's.nama_supplier', 'p.nomor_pesanan')
+            ->when($activeTab === 'penerimaan' && $search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('pb.id_pembelian', 'like', "%{$search}%")
+                        ->orWhere('p.nomor_pesanan', 'like', "%{$search}%")
+                        ->orWhere('pb.id_penerimaan', 'like', "%{$search}%")
+                        ->orWhere('s.nama_supplier', 'like', "%{$search}%");
+                });
+            })
             ->orderBy('pb.created_at', 'desc')
             ->limit(100)
             ->get();
 
-        // Data pendukung
         $suppliers = DB::table('supplier')->where('is_active', 1)->select('id_supplier', 'nama_supplier')->orderBy('nama_supplier')->get();
         $barangs = DB::table('barang')->where('is_active', 1)->select('id_barang', 'nama_barang', 'satuan', 'harga_beli', 'stok_minimum')->orderBy('nama_barang')->get();
-        $lokasiList = DB::table('toko')->where('is_active', 1)->orderBy('is_pusat', 'desc')->orderBy('nama_toko', 'asc')->get();
+        $lokasiList = DB::table('toko')->when(auth()->user()->id_cabang, fn ($q, $id) => $q->where('id_toko', $id))->where('is_active', 1)->orderBy('is_pusat', 'desc')->orderBy('nama_toko', 'asc')->get();
+        $lokasiPenyimpananList = DB::table('lokasi_penyimpanan as lp')->when(auth()->user()->id_cabang, fn ($q, $id) => $q->where('lp.id_cabang', $id))
+            ->join('toko as t', 't.id_toko', '=', 'lp.id_cabang')
+            ->where('lp.is_active', 1)
+            ->where('t.is_active', 1)
+            ->where('lp.jenis_lokasi', 'like', 'Gudang%')
+            ->select('lp.id_lokasi', 'lp.id_cabang', 'lp.kode_lokasi', 'lp.nama_lokasi', 't.nama_toko as nama_cabang')
+            ->orderBy('t.is_pusat', 'desc')
+            ->orderBy('t.nama_toko')
+            ->orderByRaw("CASE WHEN lp.kode_lokasi LIKE '%-GDG' THEN 0 ELSE 1 END")
+            ->orderBy('lp.created_at')
+            ->get();
 
         return Inertia::render('pembelian/index', [
             'daftarPengajuan' => $daftarPengajuan,
             'daftarPo' => $poWithItems,
             'riwayatPenerimaan' => $riwayatPenerimaan,
+            'suratSupplier' => SuratJalan::diizinkan() ? SuratJalan::withTrashed()
+                ->whereIn('id_penerimaan', $riwayatPenerimaan->pluck('id_penerimaan'))
+                ->get(['id', 'nomor', 'id_penerimaan', 'nama_file', 'deleted_at'])->keyBy('id_penerimaan') : [],
+            'sampahSurat' => SuratJalan::diizinkan() ? SuratJalan::sampah(false) : [],
             'suppliers' => $suppliers,
             'barangs' => $barangs,
             'lokasiList' => $lokasiList,
+            'lokasiPenyimpananList' => $lokasiPenyimpananList,
             'gudangPusat' => $gudangPusat,
+            'canReview' => $canReview,
             'userRole' => $userRole,
             'filters' => [
                 'tab' => $activeTab,
-                'search' => $search
-            ]
+                'search' => $search,
+            ],
         ]);
     }
 
-    /**
-     * 1. Pengajuan Kebutuhan Barang
-     * Status yang membedakan: draf, diajukan, diperiksa, dalam pemenuhan, selesai.
-     * Pengajuan tidak mengubah stok.
-     */
     public function simpanPengajuan(Request $request)
     {
         $validated = $request->validate([
             'id_barang' => 'required|string|exists:barang,id_barang',
             'jumlah' => 'required|integer|min:1',
             'lokasi_pemohon' => 'required|string|max:50',
+            'id_cabang_pemohon' => 'nullable|string|exists:toko,id_toko',
             'alasan' => 'required|string|max:255',
             'status' => 'nullable|in:draf,diajukan',
         ]);
@@ -180,21 +210,45 @@ class PengadaanController extends Controller
         $idPengajuan = $prefix . '-' . str_pad($num, 3, '0', STR_PAD_LEFT);
 
         $initialStatus = $validated['status'] ?? 'diajukan';
+        $idCabangPemohon = $validated['id_cabang_pemohon'] ?? InventoryService::resolveIdToko($validated['lokasi_pemohon']);
+        $userId = Auth::user()?->id_pengguna;
+        $validUser = ($userId && DB::table('pengguna')->where('id_pengguna', $userId)->exists()) ? $userId : null;
 
-        DB::table('pengajuan_kebutuhan')->insert([
-            'id_pengajuan' => $idPengajuan,
-            'id_barang' => $validated['id_barang'],
-            'jumlah' => $validated['jumlah'],
-            'jumlah_transfer' => 0,
-            'jumlah_pembelian' => 0,
-            'lokasi_pemohon' => $validated['lokasi_pemohon'],
-            'alasan' => $validated['alasan'],
-            'id_pengguna' => Auth::user()->id_pengguna ?? 'USR-001',
-            'tanggal_pengajuan' => date('Y-m-d'),
-            'status' => $initialStatus,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($idPengajuan, $validated, $initialStatus, $idCabangPemohon, $validUser) {
+            DB::table('pengajuan_kebutuhan')->insert([
+                'id_pengajuan' => $idPengajuan,
+                'nomor_pengajuan' => $idPengajuan,
+                'versi_pengajuan' => 1,
+                'id_barang' => $validated['id_barang'],
+                'jumlah' => $validated['jumlah'],
+                'jumlah_transfer' => 0,
+                'jumlah_pembelian' => 0,
+                'lokasi_pemohon' => $validated['lokasi_pemohon'],
+                'id_cabang_pemohon' => $idCabangPemohon,
+                'alasan' => $validated['alasan'],
+                'id_pengguna' => $validUser,
+                'id_pengaju' => $validUser,
+                'tanggal_pengajuan' => date('Y-m-d'),
+                'waktu_pengajuan' => now(),
+                'status' => $initialStatus,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('detail_pengajuan_kebutuhan')->insert([
+                'id_baris_pengajuan' => substr('DPG-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
+                'id_pengajuan' => $idPengajuan,
+                'id_barang' => $validated['id_barang'],
+                'jumlah_diminta' => $validated['jumlah'],
+                'alasan' => $validated['alasan'],
+                'jumlah_disetujui' => 0,
+                'jumlah_untuk_pembelian' => 0,
+                'jumlah_untuk_transfer' => 0,
+                'status_keputusan' => 'menunggu',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
 
         $msg = $initialStatus === 'draf'
             ? "Pengajuan kebutuhan {$idPengajuan} disimpan sebagai draf."
@@ -203,19 +257,13 @@ class PengadaanController extends Controller
         return redirect()->back()->with('success', $msg);
     }
 
-    /**
-     * Pemeriksaan Gudang Pusat pada Pengajuan Kebutuhan:
-     * Menampilkan:
-     * - Lokasi pemohon, barang, jumlah kebutuhan, dan alasan.
-     * - Stok tersedia di lokasi yang ditetapkan sebagai gudang pusat (dinamis).
-     * - Jumlah yang akan dipenuhi melalui transfer.
-     * - Kekurangan yang diusulkan untuk pembelian.
-     * Contoh: kebutuhan 10 unit, gudang memiliki 6 unit.
-     * Pengguna dapat mengalokasikan 6 unit untuk transfer dan mengusulkan pembelian 4 unit.
-     * Pengajuan dan pemeriksaan BELUM mengubah stok!
-     */
     public function periksaPengajuan(Request $request, $idPengajuan)
     {
+        $user = Auth::user();
+        if (!$user || !in_array($user->role, ['gudang', 'pemilik'], true)) {
+            return redirect()->back()->with('error', 'Akses Ditolak: Hanya Staf Gudang atau Pemilik yang berwenang memeriksa pengajuan kebutuhan.');
+        }
+
         $pengajuan = DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $idPengajuan)->first();
         if (!$pengajuan) {
             return redirect()->back()->with('error', 'Data pengajuan kebutuhan tidak ditemukan.');
@@ -234,18 +282,49 @@ class PengadaanController extends Controller
             'catatan' => 'nullable|string|max:255',
         ]);
 
-        if ($validated['tindakan'] === 'tolak') {
-            DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $idPengajuan)->update([
-                'status' => 'selesai',
-                'hasil_pemeriksaan' => 'Pengajuan ditolak saat pemeriksaan. Alasan: ' . ($validated['catatan'] ?? 'Kebutuhan ditolak.'),
-                'tindakan_arah' => 'tolak',
+        $userId = Auth::user()?->id_pengguna;
+        $validUser = ($userId && DB::table('pengguna')->where('id_pengguna', $userId)->exists()) ? $userId : null;
+
+        $barisPengajuan = DB::table('detail_pengajuan_kebutuhan')
+            ->where('id_pengajuan', $idPengajuan)
+            ->first();
+
+        if (!$barisPengajuan) {
+            $barisId = substr('DPG-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30);
+            DB::table('detail_pengajuan_kebutuhan')->insert([
+                'id_baris_pengajuan' => $barisId,
+                'id_pengajuan' => $idPengajuan,
+                'id_barang' => $pengajuan->id_barang,
+                'jumlah_diminta' => $pengajuan->jumlah,
+                'alasan' => $pengajuan->alasan,
+                'status_keputusan' => 'menunggu',
+                'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            $barisPengajuan = DB::table('detail_pengajuan_kebutuhan')->where('id_baris_pengajuan', $barisId)->first();
+        }
+
+        if ($validated['tindakan'] === 'tolak') {
+            DB::transaction(function () use ($idPengajuan, $validated, $barisPengajuan, $validUser) {
+                DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $idPengajuan)->update([
+                    'status' => 'selesai',
+                    'hasil_pemeriksaan' => 'Pengajuan ditolak saat pemeriksaan. Alasan: ' . ($validated['catatan'] ?? 'Kebutuhan ditolak.'),
+                    'tindakan_arah' => 'tolak',
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('detail_pengajuan_kebutuhan')->where('id_baris_pengajuan', $barisPengajuan->id_baris_pengajuan)->update([
+                    'status_keputusan' => 'ditolak',
+                    'catatan_keputusan' => $validated['catatan'] ?? 'Kebutuhan ditolak.',
+                    'id_pemutus' => $validUser,
+                    'waktu_keputusan' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
 
             return redirect()->back()->with('success', "Pengajuan kebutuhan {$idPengajuan} telah ditolak.");
         }
 
-        // Tindakan Alokasi Pemenuhan
         $gudangPusat = InventoryService::getGudangPusat();
         $stokPusat = (int) (DB::table('stok_per_toko')
             ->where('id_barang', $pengajuan->id_barang)
@@ -259,17 +338,22 @@ class PengadaanController extends Controller
             return redirect()->back()->with('error', "Total alokasi transfer ({$transferQty}) dan pembelian ({$pembelianQty}) belum memenuhi total kebutuhan ({$pengajuan->jumlah} unit).");
         }
 
+        if ($transferQty > 0 && ($pengajuan->id_cabang_pemohon ?: InventoryService::resolveIdToko($pengajuan->lokasi_pemohon)) === $gudangPusat->id_toko) {
+            return back()->with('error', 'Gunakan distribusi internal untuk perpindahan dalam satu cabang.');
+        }
         if ($transferQty > $stokPusat) {
             return redirect()->back()->with('error', "Jumlah transfer yang dialokasikan ({$transferQty}) melebihi stok tersedia di {$gudangPusat->nama_toko} ({$stokPusat} unit).");
         }
 
-        DB::transaction(function () use ($pengajuan, $gudangPusat, $transferQty, $pembelianQty, $validated) {
+        DB::transaction(function () use ($pengajuan, $barisPengajuan, $gudangPusat, $transferQty, $pembelianQty, $validated, $validUser) {
             $idTransfer = null;
             $idPo = null;
             $keteranganHasil = [];
 
-            // 1. Alokasi Transfer dari Gudang Pusat (jika ada unit dialokasikan)
-            // Catatan: Pengajuan dan pemeriksaan BELUM mengubah stok fisik!
+            $idCabangPemohon = $pengajuan->id_cabang_pemohon ?: InventoryService::resolveIdToko($pengajuan->lokasi_pemohon);
+            $lokPusat = InventoryService::resolveDefaultLokasiPenyimpanan($gudangPusat->id_toko);
+            $lokPemohon = InventoryService::resolveDefaultLokasiPenyimpanan($idCabangPemohon);
+
             if ($transferQty > 0) {
                 $prefixTrf = 'TRF-' . date('Ymd');
                 $lastTrf = DB::table('transfer_barang')->where('id_transfer', 'like', $prefixTrf . '-%')->orderBy('id_transfer', 'desc')->first();
@@ -278,16 +362,26 @@ class PengadaanController extends Controller
 
                 DB::table('transfer_barang')->insert([
                     'id_transfer' => $idTransfer,
+                    'nomor_transfer' => $idTransfer,
                     'id_barang' => $pengajuan->id_barang,
+                    'id_baris_pengajuan' => $barisPengajuan->id_baris_pengajuan,
+                    'id_cabang_asal' => $gudangPusat->id_toko,
+                    'id_cabang_tujuan' => $idCabangPemohon,
                     'lokasi_asal' => $gudangPusat->nama_toko,
+                    'id_lokasi_asal' => $lokPusat?->id_lokasi,
                     'lokasi_tujuan' => $pengajuan->lokasi_pemohon,
+                    'id_lokasi_tujuan' => $lokPemohon?->id_lokasi,
+                    'alasan' => $pengajuan->alasan,
                     'jumlah_minta' => $transferQty,
+                    'jumlah_disetujui' => $transferQty,
                     'jumlah_kirim' => 0,
                     'jumlah_terima' => 0,
                     'selisih' => 0,
                     'status' => 'Diajukan',
+                    'status_selisih' => 'tidak_ada',
                     'catatan' => "Dialokasikan dari pengajuan kebutuhan {$pengajuan->id_pengajuan}: " . ($validated['catatan'] ?? $pengajuan->alasan),
-                    'id_pengguna' => Auth::user()->id_pengguna ?? 'USR-001',
+                    'id_pengguna' => $validUser,
+                    'waktu_permintaan' => now(),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -295,8 +389,6 @@ class PengadaanController extends Controller
                 $keteranganHasil[] = "Transfer {$transferQty} unit dari {$gudangPusat->nama_toko} ({$idTransfer})";
             }
 
-            // 2. Alokasi Kekurangan Pembelian ke Supplier (jika ada)
-            // Dibuat sebagai usulan PO menunggu persetujuan Pemilik (Admin)
             if ($pembelianQty > 0) {
                 $prefixPo = 'PO-' . date('Ymd');
                 $lastPo = DB::table('pembelian')->where('id_pembelian', 'like', $prefixPo . '-%')->orderBy('id_pembelian', 'desc')->first();
@@ -308,11 +400,15 @@ class PengadaanController extends Controller
 
                 DB::table('pembelian')->insert([
                     'id_pembelian' => $idPo,
+                    'nomor_pesanan' => $idPo,
                     'id_supplier' => $validated['id_supplier'],
-                    'id_pengguna' => Auth::user()->id_pengguna ?? 'USR-001',
+                    'id_cabang_penerima' => $gudangPusat->id_toko,
+                    'id_pengguna' => $validUser,
+                    'id_petugas' => $validUser,
                     'tanggal_pembelian' => date('Y-m-d'),
                     'total_pembelian' => $total,
                     'status' => 'menunggu_persetujuan',
+                    'status_pesanan' => 'menunggu_persetujuan',
                     'catatan' => "[Pengajuan {$pengajuan->id_pengajuan} untuk {$pengajuan->lokasi_pemohon}] " . ($validated['catatan'] ?? $pengajuan->alasan),
                 ]);
 
@@ -320,6 +416,7 @@ class PengadaanController extends Controller
                     'id_detail_pembelian' => substr($idPo . '-D01', 0, 25),
                     'id_pembelian' => $idPo,
                     'id_barang' => $pengajuan->id_barang,
+                    'id_baris_pengajuan' => $barisPengajuan->id_baris_pengajuan,
                     'jumlah' => $pembelianQty,
                     'harga_beli' => $harga,
                     'subtotal' => $total,
@@ -328,7 +425,17 @@ class PengadaanController extends Controller
                 $keteranganHasil[] = "Usulan Pembelian {$pembelianQty} unit ke supplier ({$idPo}) menunggu persetujuan Pemilik";
             }
 
-            // Update status pengajuan ke 'dalam pemenuhan'
+            DB::table('detail_pengajuan_kebutuhan')->where('id_baris_pengajuan', $barisPengajuan->id_baris_pengajuan)->update([
+                'jumlah_disetujui' => $transferQty + $pembelianQty,
+                'jumlah_untuk_transfer' => $transferQty,
+                'jumlah_untuk_pembelian' => $pembelianQty,
+                'status_keputusan' => 'disetujui',
+                'catatan_keputusan' => implode(' & ', $keteranganHasil),
+                'id_pemutus' => $validUser,
+                'waktu_keputusan' => now(),
+                'updated_at' => now(),
+            ]);
+
             DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $pengajuan->id_pengajuan)->update([
                 'status' => 'dalam pemenuhan',
                 'jumlah_transfer' => $transferQty,
@@ -344,10 +451,6 @@ class PengadaanController extends Controller
         return redirect()->back()->with('success', "Pemeriksaan pengajuan {$idPengajuan} berhasil diproses. Status beralih ke 'dalam pemenuhan'.");
     }
 
-    /**
-     * 2. Persetujuan Pembelian oleh Pemilik (Admin)
-     * Hanya pengguna berwenang (role: 'pemilik') yang dapat menyetujui / menolak usulan pembelian.
-     */
     public function approve(Request $request, $idPembelian)
     {
         $user = Auth::user();
@@ -357,7 +460,7 @@ class PengadaanController extends Controller
 
         $validated = $request->validate([
             'status' => 'required|in:disetujui,ditolak',
-            'catatan' => 'nullable|string|max:255'
+            'catatan' => 'nullable|string|max:255',
         ]);
 
         $po = DB::table('pembelian')->where('id_pembelian', $idPembelian)->first();
@@ -371,29 +474,33 @@ class PengadaanController extends Controller
 
         DB::table('pembelian')->where('id_pembelian', $idPembelian)->update([
             'status' => $validated['status'],
-            'catatan' => $validated['catatan'] ? ($po->catatan ? $po->catatan . ' | [ACC Pemilik: ' . $validated['catatan'] . ']' : '[ACC Pemilik: ' . $validated['catatan'] . ']') : $po->catatan
+            'status_pesanan' => $validated['status'],
+            'catatan' => !empty($validated['catatan']) ? ($po->catatan ? $po->catatan . ' | [ACC Pemilik: ' . $validated['catatan'] . ']' : '[ACC Pemilik: ' . $validated['catatan'] . ']') : $po->catatan,
         ]);
 
         $label = $validated['status'] === 'disetujui' ? 'disetujui' : 'ditolak';
         return redirect()->back()->with('success', "Usulan Pembelian {$idPembelian} telah {$label} oleh Pemilik.");
     }
 
-    /**
-     * 3. Pembuatan PO Langsung
-     */
     public function buatPo(Request $request)
     {
         $validated = $request->validate([
             'id_supplier' => 'required|string|exists:supplier,id_supplier',
+            'id_cabang_penerima' => 'nullable|string|exists:toko,id_toko',
             'tanggal_pembelian' => 'required|date',
             'catatan' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
             'items.*.id_barang' => 'required|string|exists:barang,id_barang',
+            'items.*.id_baris_pengajuan' => 'nullable|string|exists:detail_pengajuan_kebutuhan,id_baris_pengajuan',
             'items.*.jumlah' => 'required|integer|min:1',
             'items.*.harga_beli' => 'required|numeric|min:0',
         ]);
 
         $user = Auth::user();
+        $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
+        $gudangPusat = InventoryService::getGudangPusat();
+        $idCabangPenerima = $validated['id_cabang_penerima'] ?? $gudangPusat->id_toko;
+
         $prefix = 'PO-' . date('Ymd');
         $lastPo = DB::table('pembelian')->where('id_pembelian', 'like', $prefix . '-%')->orderBy('id_pembelian', 'desc')->first();
         $num = $lastPo ? ((int) substr($lastPo->id_pembelian, -3) + 1) : 1;
@@ -404,17 +511,20 @@ class PengadaanController extends Controller
             $totalPembelian += ($item['jumlah'] * $item['harga_beli']);
         }
 
-        // Jika dibuat langsung oleh pemilik -> disetujui, jika dibuat oleh staf -> menunggu_persetujuan pemilik
         $initialStatus = ($user && $user->role === 'pemilik') ? 'disetujui' : 'menunggu_persetujuan';
 
-        DB::transaction(function () use ($idPo, $validated, $user, $totalPembelian, $initialStatus) {
+        DB::transaction(function () use ($idPo, $validated, $validUser, $idCabangPenerima, $totalPembelian, $initialStatus) {
             DB::table('pembelian')->insert([
                 'id_pembelian' => $idPo,
+                'nomor_pesanan' => $idPo,
                 'id_supplier' => $validated['id_supplier'],
-                'id_pengguna' => $user->id_pengguna ?? 'USR-001',
+                'id_cabang_penerima' => $idCabangPenerima,
+                'id_pengguna' => $validUser,
+                'id_petugas' => $validUser,
                 'tanggal_pembelian' => $validated['tanggal_pembelian'],
                 'total_pembelian' => $totalPembelian,
                 'status' => $initialStatus,
+                'status_pesanan' => $initialStatus,
                 'catatan' => $validated['catatan'] ?? null,
             ]);
 
@@ -425,9 +535,10 @@ class PengadaanController extends Controller
                     'id_detail_pembelian' => $detailId,
                     'id_pembelian' => $idPo,
                     'id_barang' => $item['id_barang'],
+                    'id_baris_pengajuan' => $item['id_baris_pengajuan'] ?? null,
                     'jumlah' => $item['jumlah'],
                     'harga_beli' => $item['harga_beli'],
-                    'subtotal' => $item['jumlah'] * $item['harga_beli']
+                    'subtotal' => $item['jumlah'] * $item['harga_beli'],
                 ]);
             }
         });
@@ -439,29 +550,18 @@ class PengadaanController extends Controller
         return redirect()->back()->with('success', $msg);
     }
 
-    /**
-     * 4. Penerimaan Barang Supplier
-     * Pisahkan informasi:
-     * - Jumlah dipesan.
-     * - Jumlah yang sudah diterima sebelumnya.
-     * - Jumlah datang pada penerimaan saat ini.
-     * - Jumlah diterima dalam kondisi layak.
-     * - Jumlah ditolak atau rusak.
-     * - Sisa pesanan yang belum dipenuhi.
-     * Stok tersedia hanya bertambah sebesar jumlah layak yang dikonfirmasi.
-     * Barang ditolak tidak menambah stok tersedia dan dicatat untuk tindak lanjut.
-     * Cegah penerimaan melebihi sisa pesanan dan cegah konfirmasi yang sama menambah stok dua kali.
-     */
     public function simpanPenerimaan(Request $request)
     {
         $validated = $request->validate([
             'id_pembelian' => 'required|string|exists:pembelian,id_pembelian',
             'id_barang' => 'required|string|exists:barang,id_barang',
+            'id_detail_pembelian' => 'nullable|string|exists:detail_pembelian,id_detail_pembelian',
             'jumlah_datang' => 'required|integer|min:1',
             'jumlah_layak' => 'required|integer|min:0',
             'jumlah_ditolak' => 'nullable|integer|min:0',
             'kondisi_barang' => 'required|string|max:50',
             'lokasi_penerimaan' => 'required|string|max:50',
+            'id_lokasi_penyimpanan' => 'nullable|string|exists:lokasi_penyimpanan,id_lokasi',
             'catatan' => 'nullable|string|max:255',
         ]);
 
@@ -475,7 +575,6 @@ class PengadaanController extends Controller
 
         try {
             DB::transaction(function () use ($validated, $jumlahDatang, $jumlahLayak, $jumlahDitolak) {
-                // Lock row pembelian untuk mencegah race condition & double confirmation
                 $po = DB::table('pembelian')
                     ->where('id_pembelian', $validated['id_pembelian'])
                     ->lockForUpdate()
@@ -489,19 +588,21 @@ class PengadaanController extends Controller
                     throw new Exception('Hanya PO dengan status Disetujui Pemilik yang dapat diproses penerimaan barangnya.');
                 }
 
-                $detailPo = DB::table('detail_pembelian')
-                    ->where('id_pembelian', $po->id_pembelian)
-                    ->where('id_barang', $validated['id_barang'])
-                    ->first();
+                $detailQuery = DB::table('detail_pembelian')->where('id_pembelian', $po->id_pembelian);
+                if (!empty($validated['id_detail_pembelian'])) {
+                    $detailQuery->where('id_detail_pembelian', $validated['id_detail_pembelian']);
+                } else {
+                    $detailQuery->where('id_barang', $validated['id_barang']);
+                }
+                $detailPo = $detailQuery->first();
 
                 if (!$detailPo) {
                     throw new Exception('Barang tidak terdapat dalam rincian PO ini.');
                 }
 
-                // Hitung jumlah yang sudah diterima layak sebelumnya
                 $sudahDiterimaLayak = (int) DB::table('penerimaan_barang')
                     ->where('id_pembelian', $po->id_pembelian)
-                    ->where('id_barang', $validated['id_barang'])
+                    ->where('id_barang', $detailPo->id_barang)
                     ->sum(DB::raw('COALESCE(jumlah_layak, jumlah_diterima)'));
 
                 $sisaPesanan = $detailPo->jumlah - $sudahDiterimaLayak;
@@ -510,14 +611,26 @@ class PengadaanController extends Controller
                     throw new Exception("Jumlah layak ({$jumlahLayak}) melebihi sisa pesanan yang belum dipenuhi ({$sisaPesanan} unit).");
                 }
 
+                $idTokoPenerimaan = $po->id_cabang_penerima ?: InventoryService::resolveIdToko($validated['lokasi_penerimaan']);
+                $gudang = InventoryService::resolveDefaultLokasiPenyimpanan($idTokoPenerimaan);
+                if (!$gudang || !$gudang->is_active || !str_starts_with($gudang->jenis_lokasi, 'Gudang')
+                    || (!empty($validated['id_lokasi_penyimpanan']) && $validated['id_lokasi_penyimpanan'] !== $gudang->id_lokasi)) {
+                    throw new Exception('Penerimaan harus masuk ke gudang aktif cabang pada PO.');
+                }
+                $idLokasiPenyimpanan = $gudang->id_lokasi;
+                $validated['lokasi_penerimaan'] = DB::table('toko')->where('id_toko', $idTokoPenerimaan)->value('nama_toko');
+
                 $prefix = 'RCV-' . date('Ymd');
                 $lastRcv = DB::table('penerimaan_barang')->where('id_penerimaan', 'like', $prefix . '-%')->orderBy('id_penerimaan', 'desc')->first();
                 $num = $lastRcv ? ((int) substr($lastRcv->id_penerimaan, -3) + 1) : 1;
                 $idPenerimaan = $prefix . '-' . str_pad($num, 3, '0', STR_PAD_LEFT);
 
-                // 1. Simpan catatan penerimaan fisik
+                $user = Auth::user();
+                $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
+
                 DB::table('penerimaan_barang')->insert([
                     'id_penerimaan' => $idPenerimaan,
+                    'id_detail_pembelian' => $detailPo->id_detail_pembelian,
                     'id_pembelian' => $po->id_pembelian,
                     'id_barang' => $detailPo->id_barang,
                     'jumlah_dipesan' => $detailPo->jumlah,
@@ -527,15 +640,18 @@ class PengadaanController extends Controller
                     'kondisi_barang' => $validated['kondisi_barang'],
                     'lokasi_penerimaan' => $validated['lokasi_penerimaan'],
                     'catatan' => $validated['catatan'] ?? null,
-                    'diterima_oleh' => Auth::user()->username ?? 'Staf Gudang',
+                    'catatan_pemeriksaan' => $validated['catatan'] ?? null,
+                    'diterima_oleh' => $user->username ?? 'Staf Gudang',
+                    'id_petugas' => $validUser,
                     'tanggal_terima' => date('Y-m-d'),
+                    'waktu_terima' => now(),
+                    'waktu_konfirmasi' => now(),
+                    'status_penerimaan' => 'dikonfirmasi',
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
 
-                // 2. Tambah stok HANYA sebesar jumlah layak yang dikonfirmasi
                 if ($jumlahLayak > 0) {
-                    $idTokoPenerimaan = InventoryService::resolveIdToko($validated['lokasi_penerimaan']);
                     $supplierName = DB::table('supplier')->where('id_supplier', $po->id_supplier)->value('nama_supplier') ?? 'Supplier';
 
                     InventoryService::adjustStock(
@@ -547,16 +663,17 @@ class PengadaanController extends Controller
                         keterangan: "Penerimaan PO {$po->id_pembelian} ({$idPenerimaan}). Layak: {$jumlahLayak}, Ditolak: {$jumlahDitolak}. Kondisi: {$validated['kondisi_barang']}",
                         lokasiAsal: $supplierName,
                         lokasiTujuan: $validated['lokasi_penerimaan'],
-                        idPengguna: Auth::user()->id_pengguna ?? 'USR-001'
+                        idPengguna: $validUser,
+                        idLokasiPenyimpanan: $idLokasiPenyimpanan,
+                        idPenerimaan: $idPenerimaan,
+                        kunciIdempotensi: "RCV-{$idPenerimaan}-" . ($idLokasiPenyimpanan ?? $idTokoPenerimaan)
                     );
 
-                    // Update harga beli master barang jika ada
                     DB::table('barang')->where('id_barang', $detailPo->id_barang)->update([
-                        'harga_beli' => $detailPo->harga_beli
+                        'harga_beli' => $detailPo->harga_beli,
                     ]);
                 }
 
-                // 3. Evaluasi status PO: Apakah semua item dalam PO telah terpenuhi layak
                 $allDetails = DB::table('detail_pembelian')->where('id_pembelian', $po->id_pembelian)->get();
                 $semuaLengkap = true;
 
@@ -574,17 +691,16 @@ class PengadaanController extends Controller
 
                 $newPoStatus = $semuaLengkap ? 'diterima' : 'diterima_sebagian';
                 DB::table('pembelian')->where('id_pembelian', $po->id_pembelian)->update([
-                    'status' => $newPoStatus
+                    'status' => $newPoStatus,
+                    'status_pesanan' => $newPoStatus,
                 ]);
 
-                // 4. Periksa apakah PO ini terkait pengajuan kebutuhan yang kini dapat diselesaikan
                 $pengajuanTerkait = DB::table('pengajuan_kebutuhan')
                     ->where('id_pembelian', $po->id_pembelian)
                     ->where('status', 'dalam pemenuhan')
                     ->first();
 
                 if ($pengajuanTerkait && $newPoStatus === 'diterima') {
-                    // Cek jika ada transfer terkait, apakah transfer juga sudah selesai
                     $transferSelesai = true;
                     if ($pengajuanTerkait->id_transfer) {
                         $trf = DB::table('transfer_barang')->where('id_transfer', $pengajuanTerkait->id_transfer)->first();
@@ -602,7 +718,7 @@ class PengadaanController extends Controller
 
             return redirect()->back()->with('success', "Penerimaan barang PO {$validated['id_pembelian']} berhasil dicatat. Stok bertambah {$jumlahLayak} unit kondisi layak. Barang ditolak: {$jumlahDitolak} unit.");
         } catch (Exception $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return back()->withErrors(['penerimaan' => $e->getMessage()]);
         }
     }
 }

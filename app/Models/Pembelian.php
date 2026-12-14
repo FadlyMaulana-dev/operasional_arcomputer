@@ -13,13 +13,24 @@ class Pembelian extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'id_pembelian', 'id_supplier', 'id_pengguna',
-        'tanggal_pembelian', 'total_pembelian', 'status', 'catatan'
+        'id_pembelian', 'nomor_pesanan', 'id_supplier', 'id_cabang_penerima',
+        'id_pengguna', 'id_petugas', 'tanggal_pembelian', 'total_pembelian',
+        'status', 'status_pesanan', 'catatan'
     ];
 
     public function supplier()
     {
         return $this->belongsTo(Supplier::class, 'id_supplier', 'id_supplier');
+    }
+
+    public function cabangPenerima()
+    {
+        return $this->belongsTo(Toko::class, 'id_cabang_penerima', 'id_toko');
+    }
+
+    public function petugas()
+    {
+        return $this->belongsTo(Pengguna::class, 'id_petugas', 'id_pengguna');
     }
 
     public function detail()

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
 import {
     Tags, Search, Plus, Edit3, Trash2, Box, Layers, X, AlertCircle
 } from 'lucide-react';
@@ -78,10 +77,10 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AR Computer', href: '/dashboard' }, { title: 'Kategori Barang', href: '/kategori' }]}>
+        <>
             <Head title="Kategori Barang" />
 
-            <div className="flex flex-col gap-6 p-8 bg-slate-50 min-h-screen">
+            <div className="operational-page">
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -255,6 +254,13 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
                     </div>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }
+
+KategoriIndex.layout = {
+    breadcrumbs: [
+        { title: 'AR Computer', href: '/dashboard' },
+        { title: 'Kategori Barang', href: '/kategori' },
+    ],
+};

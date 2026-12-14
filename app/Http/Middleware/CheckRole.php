@@ -19,8 +19,12 @@ class CheckRole
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
-        // Kita asumsi nama kolom role di table pengguna/users adalah 'role'
-        // Jika request->user() punya properti 'role'
+        // Endpoint transaksi API lama belum memiliki filter per cabang.
+        if ($request->user()->role !== 'pemilik' && (!$request->user()->cabangAktif()
+            || !$request->routeIs('kategori.*', 'supplier.*', 'pelanggan.*'))) {
+            return response()->json(['message' => 'Gunakan halaman operasional sesuai cabang akun.'], 403);
+        }
+
         if (in_array($request->user()->role, $roles)) {
             return $next($request);
         }

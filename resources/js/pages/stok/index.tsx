@@ -1,6 +1,7 @@
+import { DistribusiInternal, type Distribution } from '@/components/distribusi-internal';
+import { DetailTransfer, SampahSurat, type Pengiriman, type Sampah } from '@/components/surat-jalan';
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
 import {
     Box,
     MapPin,
@@ -28,6 +29,23 @@ interface Toko {
     is_pusat?: boolean;
 }
 
+interface PersediaanLokasiBrief {
+    id_lokasi: string;
+    id_cabang: string;
+    kode_lokasi: string;
+    nama_lokasi: string;
+    jumlah_stok: number;
+}
+
+interface LokasiPenyimpananOption {
+    id_lokasi: string;
+    id_cabang: string;
+    kode_lokasi: string;
+    nama_lokasi: string;
+    nama_cabang: string;
+    cabang_is_pusat?: boolean;
+}
+
 interface StokBarangItem {
     id_barang: string;
     barcode?: string;
@@ -44,26 +62,22 @@ interface StokBarangItem {
     stok_minimum: number;
     status_stok: string;
     stok_per_lokasi?: Record<string, number>;
-}
-
-interface StokKritisItem {
-    id_barang: string;
-    nama_barang: string;
-    merek?: string;
-    satuan?: string;
-    nama_kategori?: string;
-    stok_gudang: number;
-    stok_toko: number;
-    total_stok: number;
-    stok_minimum: number;
-    defisit: number;
+    persediaan_lokasi?: PersediaanLokasiBrief[];
+    batas_minimum_cabang?: Record<string, number>;
 }
 
 interface TransferItem {
+    id_cabang_asal?: string;
+    id_cabang_tujuan?: string;
+    id_lokasi_asal: string;
+    id_lokasi_tujuan: string;
+    rak_asal?: Pick<PersediaanLokasiBrief, 'id_lokasi' | 'kode_lokasi' | 'jumlah_stok'>[];
+    rak_tujuan?: Record<string, string>;
     id_transfer: string;
     id_barang: string;
     nama_barang: string;
     satuan?: string;
+    nama_lokasi_asal_fisik?: string;
     lokasi_asal: string;
     lokasi_tujuan: string;
     jumlah_minta: number;
@@ -90,11 +104,19 @@ interface OpnameItem {
     nama_barang: string;
     satuan?: string;
     lokasi: string;
+    id_lokasi?: string;
+    id_cabang_fisik?: string;
+    nama_lokasi_fisik?: string;
+    periode?: string;
     stok_sistem: number;
     stok_fisik: number;
     selisih: number;
+    hasil_penelusuran?: string;
     alasan?: string;
     status: string; // 'Menunggu Konfirmasi', 'Disesuaikan', 'Ditolak', 'Perlu Hitung Ulang'
+    status_tampilan: string;
+    id_koreksi?: string;
+    status_koreksi?: string;
     dikonfirmasi_oleh?: string;
     tanggal_opname: string;
     tanggal_konfirmasi?: string;
@@ -103,8 +125,15 @@ interface OpnameItem {
 interface Props {
     stok_barang: StokBarangItem[];
     daftar_toko: Toko[];
-    stok_kritis: StokKritisItem[];
+    userBranch?: string;
+    tokoTransfer: Toko[];
+    rakTransfer: LokasiPenyimpananOption[];
+    daftar_lokasi_penyimpanan?: LokasiPenyimpananOption[];
     transfer_list: TransferItem[];
+    distribusiList: Distribution[];
+    distribusiKey: string;
+    pengiriman: Record<string, Pengiriman[]>;
+    sampahSurat: Sampah[];
     opname_list: OpnameItem[];
     kategori_list: { id_kategori: string; nama_kategori: string }[];
     gudangPusat?: Toko;
@@ -118,17 +147,29 @@ interface Props {
     };
 }
 
+function quantity(value: number, unit?: string, signed = false) {
+    return (signed && value > 0 ? '+' : '') + Number(value).toLocaleString('id-ID') + ' ' + (unit || 'unit');
+}
+
 export default function StokIndex({
     stok_barang = [],
-    daftar_toko = [],
-    stok_kritis = [],
+    daftar_toko = [], userBranch, tokoTransfer = [], rakTransfer = [],
+    daftar_lokasi_penyimpanan = [],
+
     transfer_list = [],
+    distribusiList = [],
+    distribusiKey,
+    pengiriman = {},
+    sampahSurat = [],
     opname_list = [],
     kategori_list = [],
-    gudangPusat,
-    userRole = 'gudang',
+    userRole = '',
     filters = {}
 }: Props) {
+    const canRecord = userRole === 'pemilik' || userRole === 'gudang';
+    const criticalCount = daftar_toko.reduce((count, t) => count + stok_barang.filter(b => b.is_active &&
+        Number(b.stok_per_lokasi?.[t.id_toko] ?? 0) <= Number(b.batas_minimum_cabang?.[t.id_toko] ?? b.stok_minimum ?? 5)
+    ).length, 0);
     const [currentTab, setCurrentTab] = useState<string>(filters.tab || 'semua');
     const [search, setSearch] = useState<string>(filters.search || '');
     const [selectedKategori, setSelectedKategori] = useState<string>(filters.kategori || '');
@@ -137,21 +178,35 @@ export default function StokIndex({
     // Modal Edit Batas Minimum
     const [isMinModalOpen, setIsMinModalOpen] = useState(false);
     const [selectedMinItem, setSelectedMinItem] = useState<StokBarangItem | null>(null);
-    const [minForm, setMinForm] = useState({ id_barang: '', stok_minimum: 5 });
+    const [minForm, setMinForm] = useState({ id_barang: '', id_cabang: '', stok_minimum: 5 });
 
     // Modal Permintaan Transfer
     const [isTransferReqOpen, setIsTransferReqOpen] = useState(false);
+    const defaultOrigin = daftar_lokasi_penyimpanan.find(l => l.cabang_is_pusat && l.kode_lokasi.endsWith('-GDG'))
+        ?? daftar_lokasi_penyimpanan[0];
+    const sources = rakTransfer.filter(l => l.id_cabang !== userBranch);
+    const defaultDestination = userBranch ? defaultOrigin : rakTransfer.find(l => l.id_cabang !== defaultOrigin?.id_cabang);
     const [transferReqForm, setTransferReqForm] = useState({
         id_barang: stok_barang[0]?.id_barang || '',
-        lokasi_asal: gudangPusat?.nama_toko || daftar_toko[0]?.nama_toko || '',
-        lokasi_tujuan: daftar_toko[1]?.nama_toko || daftar_toko[0]?.nama_toko || '',
+        id_lokasi_asal: (userBranch ? sources[0] : defaultOrigin)?.id_lokasi || '',
+        id_lokasi_tujuan: defaultDestination?.id_lokasi || '',
         jumlah_minta: 1,
         catatan: '',
     });
 
+    const transferProduct = stok_barang.find(b => b.id_barang === transferReqForm.id_barang);
+    const stockAt = (id: string) => transferProduct?.persediaan_lokasi?.find(l => l.id_lokasi === id)?.jumlah_stok ?? 0;
+    const origin = sources.find(l => l.id_lokasi === transferReqForm.id_lokasi_asal);
+    const destination = rakTransfer.find(l => l.id_lokasi === transferReqForm.id_lokasi_tujuan);
+
     // Modal Konfirmasi Pengiriman Transfer
     const [kirimModalItem, setKirimModalItem] = useState<TransferItem | null>(null);
-    const [kirimForm, setKirimForm] = useState({ jumlah_kirim: 1, catatan: '' });
+    const [detailTransfer, setDetailTransfer] = useState<string | null>(null);
+    const [kirimError, setKirimError] = useState('');
+    const [sending, setSending] = useState(false);
+    const [kirimForm, setKirimForm] = useState({ jumlah_kirim: 1, kurir: '', catatan: '', id_lokasi_asal: '', id_lokasi_tujuan: '' });
+    const available = kirimModalItem?.rak_asal?.find(r => r.id_lokasi === kirimForm.id_lokasi_asal)?.jumlah_stok ?? 0;
+    const maxSend = kirimModalItem ? Math.min(available, kirimModalItem.jumlah_minta - kirimModalItem.jumlah_kirim) : 0;
 
     // Modal Konfirmasi Penerimaan Transfer
     const [terimaModalItem, setTerimaModalItem] = useState<TransferItem | null>(null);
@@ -173,8 +228,11 @@ export default function StokIndex({
     const [isOpnameModalOpen, setIsOpnameModalOpen] = useState(false);
     const [opnameForm, setOpnameForm] = useState({
         id_barang: stok_barang[0]?.id_barang || '',
-        lokasi: daftar_toko[0]?.nama_toko || '',
+        lokasi: defaultOrigin?.nama_cabang || '',
+        id_lokasi: defaultOrigin?.id_lokasi || '',
+        periode: new Date().toISOString().slice(0, 7),
         stok_fisik: 0,
+        hasil_penelusuran: '',
         alasan: '',
     });
 
@@ -186,8 +244,8 @@ export default function StokIndex({
         setCurrentTab(tabName);
         router.get('/stok', {
             tab: tabName,
-            search,
-            kategori: selectedKategori,
+            search: tabName === 'distribusi' ? '' : search,
+            kategori: tabName === 'distribusi' ? '' : selectedKategori,
             lokasi: selectedLokasi
         }, { preserveState: true, preserveScroll: true });
     };
@@ -211,28 +269,45 @@ export default function StokIndex({
 
     const handleCreateTransferReq = (e: React.FormEvent) => {
         e.preventDefault();
-        if (transferReqForm.lokasi_asal === transferReqForm.lokasi_tujuan) {
+        if (!origin || !destination || origin.id_cabang === destination.id_cabang) {
             alert('Lokasi asal dan lokasi tujuan transfer tidak boleh sama.');
             return;
         }
-        router.post('/stok/transfer', transferReqForm, {
+        router.post('/stok/transfer', { ...transferReqForm, lokasi_asal: origin.nama_cabang, lokasi_tujuan: destination.nama_cabang }, {
             onSuccess: () => setIsTransferReqOpen(false)
         });
     };
 
     const openKirimModal = (item: TransferItem) => {
+        setKirimError('');
         setKirimModalItem(item);
+        const remaining = item.jumlah_minta - item.jumlah_kirim;
+        const source = item.rak_asal?.find(r => r.id_lokasi === item.id_lokasi_asal && r.jumlah_stok >= remaining)
+            ?? item.rak_asal?.[0];
+        const targets = Object.keys(item.rak_tujuan ?? {});
         setKirimForm({
-            jumlah_kirim: item.jumlah_minta,
+            id_lokasi_asal: source?.id_lokasi ?? '',
+            id_lokasi_tujuan: targets.includes(item.id_lokasi_tujuan) ? item.id_lokasi_tujuan : targets[0] ?? '',
+            jumlah_kirim: Math.min(remaining, source?.jumlah_stok ?? 0),
+            kurir: '',
             catatan: ''
         });
     };
 
     const handleKirimTransfer = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!kirimModalItem) return;
-        router.post(`/stok/transfer/${kirimModalItem.id_transfer}/kirim`, kirimForm, {
-            onSuccess: () => setKirimModalItem(null)
+        if (!kirimModalItem || sending || !kirimForm.id_lokasi_tujuan || kirimForm.jumlah_kirim < 1 || kirimForm.jumlah_kirim > maxSend) return;
+        setSending(true);
+        router.post(`/stok/transfer/${kirimModalItem.id_transfer}/kirim`, {
+            ...kirimForm, terkirim_sebelumnya: kirimModalItem.jumlah_kirim,
+        }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setKirimModalItem(null);
+                setDetailTransfer(kirimModalItem.id_transfer);
+            },
+            onError: (errors) => setKirimError(String(Object.values(errors)[0])),
+            onFinish: () => setSending(false),
         });
     };
 
@@ -254,7 +329,7 @@ export default function StokIndex({
             alert(`Total fisik (${total}) melebihi jumlah yang dikirim (${terimaModalItem.jumlah_kirim} unit).`);
             return;
         }
-        router.post(`/stok/transfer/${terimaModalItem.id_transfer}/terima`, terimaForm, {
+        router.post(`/stok/transfer/${terimaModalItem.id_transfer}/terima`, { ...terimaForm, total_kirim: terimaModalItem.jumlah_kirim }, {
             onSuccess: () => setTerimaModalItem(null)
         });
     };
@@ -300,10 +375,10 @@ export default function StokIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AR Computer', href: '/dashboard' }, { title: 'Persediaan & Stok', href: '/stok' }]}>
+        <>
             <Head title="Manajemen Stok & Persediaan Multi-Lokasi" />
 
-            <div className="flex flex-col gap-6 p-6 md:p-8 bg-slate-50/70 min-h-[calc(100vh-4rem)]">
+            <div className="operational-page">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                     <div>
@@ -316,25 +391,29 @@ export default function StokIndex({
                                     Persediaan & Stok Multi-Lokasi
                                 </h1>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    Sumber saldo bersama per cabang ({gudangPusat?.nama_toko || 'Pusat'}), peringatan batas minimum, transfer antarlokasi, dan opname fisik.
+                                    {userBranch ? 'Persediaan ' + daftar_toko[0]?.nama_toko : 'Persediaan seluruh cabang'} · Saldo dan batas minimum per lokasi.
                                 </p>
                             </div>
                         </div>
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => setIsTransferReqOpen(true)}
-                            className="inline-flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-bold text-xs shadow-xs transition"
-                        >
-                            <Repeat className="w-4 h-4 text-blue-600" /> Permintaan Transfer
-                        </button>
-                        <button
-                            onClick={() => setIsOpnameModalOpen(true)}
-                            className="inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-xs transition"
-                        >
-                            <ClipboardCheck className="w-4 h-4" /> Catat Stock Opname
-                        </button>
+                        {currentTab === 'transfer' && canRecord && (
+                            <button
+                                onClick={() => setIsTransferReqOpen(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-xs"
+                            >
+                                <Repeat className="size-4" /> Permintaan Transfer
+                            </button>
+                        )}
+                        {currentTab === 'opname' && canRecord && (
+                            <button
+                                onClick={() => setIsOpnameModalOpen(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-xs"
+                            >
+                                <ClipboardCheck className="size-4" /> Catat Stock Opname
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -360,14 +439,21 @@ export default function StokIndex({
                         }`}
                     >
                         <AlertTriangle className="w-4 h-4 text-amber-600" /> Peringatan Stok Minimum
-                        {stok_kritis.length > 0 && (
+                        {criticalCount > 0 && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
-                                {stok_kritis.length}
+                                {criticalCount}
                             </span>
                         )}
                     </button>
 
-                    <button
+                    {canRecord && (
+                        <button onClick={() => handleTabChange('distribusi')}
+                            className={'flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-bold ' + (currentTab === 'distribusi' ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500')}>
+                            <Warehouse className="size-4" /> Distribusi Internal
+                        </button>
+                    )}
+
+                    {canRecord && <button
                         onClick={() => handleTabChange('transfer')}
                         className={`px-4 py-3 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
                             currentTab === 'transfer'
@@ -376,9 +462,9 @@ export default function StokIndex({
                         }`}
                     >
                         <Repeat className="w-4 h-4 text-indigo-600" /> Transfer Antarlokasi
-                    </button>
+                    </button>}
 
-                    <button
+                    {canRecord && <button
                         onClick={() => handleTabChange('opname')}
                         className={`px-4 py-3 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
                             currentTab === 'opname'
@@ -387,386 +473,467 @@ export default function StokIndex({
                         }`}
                     >
                         <ClipboardCheck className="w-4 h-4 text-emerald-600" /> Stock Opname & Koreksi
-                    </button>
+                    </button>}
                 </div>
 
-                {/* TAB 1: STOK MULTI-LOKASI */}
+                {/* TAB 1: STOK MULTI-LOKASI (TERPISAH PER CABANG) */}
                 {currentTab === 'semua' && (
-                    <div className="space-y-4">
-                        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                            <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row items-center justify-between gap-3">
-                                <form onSubmit={handleSearch} className="relative w-full md:w-80">
-                                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                    <input
-                                        type="text"
-                                        placeholder="Cari barcode, nama barang, tipe..."
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
-                                        className="pl-9 pr-4 py-2 w-full border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                </form>
-                                <div className="text-xs text-slate-500">
-                                    Saldo terpisah per lokasi. Angka stok tidak diedit manual langsung dari master barang.
-                                </div>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                                        <tr>
-                                            <th className="px-5 py-3.5">ID / Barcode</th>
-                                            <th className="px-5 py-3.5">Nama Barang</th>
-                                            <th className="px-5 py-3.5">Kategori</th>
-                                            {daftar_toko.map(toko => (
-                                                <th key={toko.id_toko} className="px-5 py-3.5 text-center">
-                                                    {toko.nama_toko} {toko.is_pusat ? '(Pusat)' : ''}
-                                                </th>
-                                            ))}
-                                            <th className="px-5 py-3.5 text-center">Total Stok</th>
-                                            <th className="px-5 py-3.5 text-center">Batas Min.</th>
-                                            <th className="px-5 py-3.5 text-center">Status</th>
-                                            <th className="px-5 py-3.5 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {stok_barang.map((b) => (
-                                            <tr key={b.id_barang} className="hover:bg-slate-50/60 transition">
-                                                <td className="px-5 py-3.5 font-mono text-slate-600 font-bold">
-                                                    {b.barcode || b.id_barang}
-                                                </td>
-                                                <td className="px-5 py-3.5 font-bold text-slate-900">
-                                                    {b.nama_barang}
-                                                    {b.merek && <span className="text-[10px] text-slate-400 font-normal block">{b.merek} {b.tipe}</span>}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-slate-600">{b.nama_kategori || '-'}</td>
-                                                {daftar_toko.map(toko => {
-                                                    const qty = b.stok_per_lokasi?.[toko.id_toko] ?? 0;
-                                                    return (
-                                                        <td key={toko.id_toko} className="px-5 py-3.5 text-center font-bold text-slate-800">
-                                                            {qty} {b.satuan || 'Pcs'}
-                                                        </td>
-                                                    );
-                                                })}
-                                                <td className="px-5 py-3.5 text-center font-black text-slate-900 text-sm">
-                                                    {b.total_stok} {b.satuan || 'Pcs'}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-center font-semibold text-slate-600">
-                                                    {b.stok_minimum}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-center">
-                                                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                                        b.status_stok === 'Kritis'
-                                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                    }`}>
-                                                        {b.status_stok}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    <button
-                                                        onClick={() => {
-                                                            setSelectedMinItem(b);
-                                                            setMinForm({ id_barang: b.id_barang, stok_minimum: b.stok_minimum });
-                                                            setIsMinModalOpen(true);
-                                                        }}
-                                                        className="px-2.5 py-1 text-blue-600 hover:text-blue-800 bg-blue-50 rounded-lg font-bold hover:bg-blue-100 transition"
-                                                    >
-                                                        Atur Min
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                    <div className="space-y-6">
+                        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-4 flex flex-col md:flex-row items-center justify-between gap-3">
+                            <form onSubmit={handleSearch} className="relative w-full md:w-96">
+                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    placeholder="Cari barcode, nama barang, tipe..."
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    className="pl-9 pr-4 py-2 w-full border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                            </form>
+                            <div className="text-xs text-slate-500">
+                                Saldo ditampilkan terpisah per cabang &amp; per rak penyimpanan agar mudah dibaca.
                             </div>
                         </div>
+
+                        {daftar_toko.map((toko) => {
+                            const totalUnitCabang = stok_barang.reduce((sum, b) => sum + Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0), 0);
+                            const jumlahKritisCabang = stok_barang.filter((b) => {
+                                const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
+                                const min = Number(b.batas_minimum_cabang?.[toko.id_toko] ?? b.stok_minimum ?? 5);
+                                return qty <= min;
+                            }).length;
+
+                            return (
+                                <div key={toko.id_toko} className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                                    <div className={`p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${toko.is_pusat ? 'bg-amber-50/40' : 'bg-blue-50/40'}`}>
+                                        <div className="flex items-center gap-2.5">
+                                            <div className={`p-2 rounded-lg ${toko.is_pusat ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                                                {toko.is_pusat ? <Warehouse className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <h2 className="font-bold text-slate-900 text-sm">
+                                                        Persediaan — {toko.nama_toko}
+                                                    </h2>
+                                                    {toko.is_pusat && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                                            Gudang Pusat
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-slate-500">
+                                                    Total {totalUnitCabang} Unit • {stok_barang.length} Jenis Barang
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${jumlahKritisCabang > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                            {jumlahKritisCabang > 0 ? `${jumlahKritisCabang} Item Kritis` : 'Semua Stok Aman'}
+                                        </span>
+                                    </div>
+
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-xs text-left">
+                                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                                <tr>
+                                                    <th className="px-5 py-3.5">ID / Barcode</th>
+                                                    <th className="px-5 py-3.5">Nama Barang</th>
+                                                    <th className="px-5 py-3.5">Kategori</th>
+                                                    <th className="px-5 py-3.5">Rincian Rak / Penyimpanan</th>
+                                                    <th className="px-5 py-3.5 text-center">Stok {toko.nama_toko}</th>
+                                                    <th className="px-5 py-3.5 text-center">Batas Min.</th>
+                                                    <th className="px-5 py-3.5 text-center">Status</th>
+                                                    <th className="px-5 py-3.5 text-right">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {stok_barang.map((b) => {
+                                                    const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
+                                                    const minCabang = Number(b.batas_minimum_cabang?.[toko.id_toko] ?? b.stok_minimum ?? 5);
+                                                    const subLocs = (b.persediaan_lokasi || []).filter((pl) => pl.id_cabang === toko.id_toko);
+                                                    const isKritisCabang = qty <= minCabang;
+
+                                                    return (
+                                                        <tr key={`${toko.id_toko}-${b.id_barang}`} className="hover:bg-slate-50/60 transition">
+                                                            <td className="px-5 py-3.5 font-mono text-slate-600 font-bold">
+                                                                {b.barcode || b.id_barang}
+                                                            </td>
+                                                            <td className="px-5 py-3.5 font-bold text-slate-900">
+                                                                {b.nama_barang}
+                                                                {b.merek && <span className="text-[10px] text-slate-400 font-normal block">{b.merek} {b.tipe}</span>}
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-slate-600">{b.nama_kategori || '-'}</td>
+                                                            <td className="px-5 py-3.5">
+                                                                {subLocs.length > 0 ? (
+                                                                    <div className="flex flex-wrap gap-1">
+                                                                        {subLocs.map((sl) => (
+                                                                            <span key={sl.id_lokasi} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-medium text-slate-700">
+                                                                                <span className="font-mono font-bold text-indigo-700">{sl.kode_lokasi}</span>: {sl.jumlah_stok}
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                ) : (
+                                                                    <span className="text-[11px] text-slate-400">-</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-center font-black text-slate-900 text-sm">
+                                                                {qty} {b.satuan || 'Pcs'}
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-center font-semibold text-slate-600">
+                                                                {minCabang}
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-center">
+                                                                <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                                                    isKritisCabang
+                                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                                }`}>
+                                                                    {isKritisCabang ? 'Kritis' : 'Aman'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-right">
+                                                                {canRecord && <button
+                                                                    onClick={() => {
+                                                                        setSelectedMinItem(b);
+                                                                        setMinForm({ id_barang: b.id_barang, id_cabang: toko.id_toko, stok_minimum: minCabang });
+                                                                        setIsMinModalOpen(true);
+                                                                    }}
+                                                                    className="px-2.5 py-1 text-blue-600 hover:text-blue-800 bg-blue-50 rounded-lg font-bold hover:bg-blue-100 transition"
+                                                                >
+                                                                    Atur Min
+                                                                </button>}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                                {stok_barang.length === 0 && (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-6 py-8 text-center text-slate-400">
+                                                            Tidak ada data barang yang sesuai pencarian.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
 
-                {/* TAB 2: PERINGATAN STOK MINIMUM */}
+                {/* TAB 2: PERINGATAN STOK MINIMUM (TERPISAH PER CABANG) */}
                 {currentTab === 'kritis' && (
-                    <div className="space-y-4">
-                        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                            <div className="p-4 border-b border-slate-200 bg-amber-50/50 flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                    <AlertTriangle className="w-5 h-5 text-amber-600" />
-                                    <div>
-                                        <h2 className="font-bold text-slate-900 text-sm">Daftar Barang Mencapai Batas Minimum</h2>
-                                        <p className="text-xs text-slate-500">Barang dengan total stok &le; batas minimum stok yang memerlukan pengadaan segera.</p>
+                    <div className="space-y-6">
+                        {daftar_toko.map((toko) => {
+                            const kritisCabang = stok_barang.filter(b => b.is_active)
+                                .map((b) => {
+                                    const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
+                                    const min = Number(b.batas_minimum_cabang?.[toko.id_toko] ?? b.stok_minimum ?? 5);
+                                    return {
+                                        ...b,
+                                        stok_cabang: qty,
+                                        min_cabang: min,
+                                        defisit_cabang: Math.max(0, min - qty),
+                                    };
+                                })
+                                .filter((b) => b.stok_cabang <= b.min_cabang);
+
+                            return (
+                                <div key={toko.id_toko} className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                                    <div className={`p-4 border-b border-slate-200 flex items-center justify-between ${toko.is_pusat ? 'bg-amber-50/50' : 'bg-rose-50/40'}`}>
+                                        <div className="flex items-center gap-2">
+                                            <AlertTriangle className="w-5 h-5 text-amber-600" />
+                                            <div>
+                                                <h2 className="font-bold text-slate-900 text-sm">
+                                                    Stok Minimum — {toko.nama_toko}
+                                                </h2>
+                                                <p className="text-xs text-slate-500">Barang di {toko.nama_toko} dengan stok &le; batas minimum cabang.</p>
+                                            </div>
+                                        </div>
+                                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${kritisCabang.length > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
+                                            {kritisCabang.length} Item Kritis
+                                        </span>
+                                    </div>
+
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-xs text-left">
+                                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                                <tr>
+                                                    <th className="px-5 py-3.5">ID Barang</th>
+                                                    <th className="px-5 py-3.5">Nama Barang</th>
+                                                    <th className="px-5 py-3.5">Kategori</th>
+                                                    <th className="px-5 py-3.5 text-center">Batas Minimum</th>
+                                                    <th className="px-5 py-3.5 text-center">Stok {toko.nama_toko}</th>
+                                                    <th className="px-5 py-3.5 text-center">Defisit Unit</th>
+                                                    <th className="px-5 py-3.5 text-right">Tindakan</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {kritisCabang.map((k) => (
+                                                    <tr key={`${toko.id_toko}-kritis-${k.id_barang}`} className="hover:bg-amber-50/20 transition">
+                                                        <td className="px-5 py-3.5 font-mono text-slate-600">{k.id_barang}</td>
+                                                        <td className="px-5 py-3.5 font-bold text-slate-900">{k.nama_barang}</td>
+                                                        <td className="px-5 py-3.5 text-slate-600">{k.nama_kategori || '-'}</td>
+                                                        <td className="px-5 py-3.5 text-center font-bold text-slate-700">{k.min_cabang}</td>
+                                                        <td className="px-5 py-3.5 text-center font-black text-rose-600 text-sm">
+                                                            {k.stok_cabang} {k.satuan || 'Pcs'}
+                                                        </td>
+                                                        <td className="px-5 py-3.5 text-center font-extrabold text-amber-700">
+                                                            {k.defisit_cabang} Unit
+                                                        </td>
+                                                        <td className="px-5 py-3.5 text-right">
+                                                            <button
+                                                                onClick={() => router.get('/pengadaan?tab=pengajuan')}
+                                                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
+                                                            >
+                                                                + Ajukan Pengadaan
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                                {kritisCabang.length === 0 && (
+                                                    <tr>
+                                                        <td colSpan={7} className="px-6 py-8 text-center text-slate-400">
+                                                            Semua stok barang di {toko.nama_toko} dalam kondisi aman.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
-                                <span className="text-xs font-bold px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full">
-                                    {stok_kritis.length} Item Kritis
-                                </span>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                                        <tr>
-                                            <th className="px-5 py-3.5">ID Barang</th>
-                                            <th className="px-5 py-3.5">Nama Barang</th>
-                                            <th className="px-5 py-3.5">Kategori</th>
-                                            <th className="px-5 py-3.5 text-center">Batas Minimum</th>
-                                            <th className="px-5 py-3.5 text-center">Total Stok Tersedia</th>
-                                            <th className="px-5 py-3.5 text-center">Defisit Unit</th>
-                                            <th className="px-5 py-3.5 text-right">Tindakan</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {stok_kritis.map((k) => (
-                                            <tr key={k.id_barang} className="hover:bg-amber-50/20 transition">
-                                                <td className="px-5 py-3.5 font-mono text-slate-600">{k.id_barang}</td>
-                                                <td className="px-5 py-3.5 font-bold text-slate-900">{k.nama_barang}</td>
-                                                <td className="px-5 py-3.5 text-slate-600">{k.nama_kategori}</td>
-                                                <td className="px-5 py-3.5 text-center font-bold text-slate-700">{k.stok_minimum}</td>
-                                                <td className="px-5 py-3.5 text-center font-black text-rose-600 text-sm">
-                                                    {k.total_stok} {k.satuan || 'Pcs'}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-center font-extrabold text-amber-700">
-                                                    {k.defisit} Unit
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    <button
-                                                        onClick={() => router.get('/pengadaan?tab=pengajuan')}
-                                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                    >
-                                                        + Ajukan Pengadaan
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {stok_kritis.length === 0 && (
-                                            <tr>
-                                                <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
-                                                    Semua stok barang dalam kondisi aman.
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                            );
+                        })}
                     </div>
+                )}
+
+                {currentTab === 'distribusi' && canRecord && (
+                    <DistribusiInternal racks={daftar_lokasi_penyimpanan} products={stok_barang} history={distribusiList} requestKey={distribusiKey} />
                 )}
 
                 {/* TAB 3: TRANSFER BARANG ANTARLOKASI */}
-                {currentTab === 'transfer' && (
+                {currentTab === 'transfer' && canRecord && (
                     <div className="space-y-4">
-                        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                            <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
-                                <div>
-                                    <h2 className="font-bold text-slate-900 text-sm">Riwayat Transfer Antarlokasi</h2>
-                                    <p className="text-xs text-slate-500">
-                                        Satu nomor transfer digunakan untuk pengiriman & penerimaan. Stok asal dipotong saat dikirim, stok tujuan ditambah saat diterima layak.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                                        <tr>
-                                            <th className="px-5 py-3.5">ID Transfer</th>
-                                            <th className="px-5 py-3.5">Barang</th>
-                                            <th className="px-5 py-3.5">Rute Lokasi</th>
-                                            <th className="px-5 py-3.5 text-center">Diminta</th>
-                                            <th className="px-5 py-3.5 text-center">Dikirim</th>
-                                            <th className="px-5 py-3.5 text-center">Diterima Layak</th>
-                                            <th className="px-5 py-3.5 text-center">Rusak / Hilang</th>
-                                            <th className="px-5 py-3.5 text-center">Status</th>
-                                            <th className="px-5 py-3.5 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {transfer_list.map((t) => {
-                                            const badge = getTransferBadge(t.status, t.status_selisih);
-                                            const isSelisih = t.status === 'Diterima Berselisih' || t.status_selisih === 'menunggu_penyelesaian';
-                                            return (
-                                                <tr key={t.id_transfer} className="hover:bg-slate-50/60 transition">
-                                                    <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
-                                                        {t.id_transfer}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                                                        {t.nama_barang}
-                                                    </td>
-                                                    <td className="px-5 py-3.5">
-                                                        <span className="text-slate-800 font-medium">{t.lokasi_asal}</span> &rarr; <span className="text-blue-700 font-semibold">{t.lokasi_tujuan}</span>
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-center font-bold text-slate-800">
-                                                        {t.jumlah_minta}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-center font-bold text-indigo-700">
-                                                        {t.jumlah_kirim}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-center font-bold text-emerald-700">
-                                                        {t.jumlah_terima_layak ?? t.jumlah_terima}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-center">
-                                                        {t.selisih > 0 ? (
-                                                            <span className="font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                                                                {t.selisih} Unit
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-slate-400">0</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-center">
-                                                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
-                                                            {badge.label}
-                                                        </span>
-                                                        {t.penyelesaian_selisih && (
-                                                            <div className="text-[10px] text-slate-500 mt-1 max-w-xs">{t.penyelesaian_selisih}</div>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-right space-x-1.5">
-                                                        {t.status === 'Diajukan' && (
-                                                            <button
-                                                                onClick={() => openKirimModal(t)}
-                                                                className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                            >
-                                                                Kirim
-                                                            </button>
-                                                        )}
-                                                        {t.status === 'Dalam Pengiriman' && (
-                                                            <button
-                                                                onClick={() => openTerimaModal(t)}
-                                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                            >
-                                                                Konfirmasi Terima
-                                                            </button>
-                                                        )}
-                                                        {isSelisih && (
-                                                            userRole === 'pemilik' ? (
-                                                                <button
-                                                                    onClick={() => {
-                                                                        setSelisihModalItem(t);
-                                                                        setSelisihForm({ tindakan_penyelesaian: 'Penghapusan unit rusak/kurang', alasan: '' });
-                                                                    }}
-                                                                    className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                                >
-                                                                    Tindak Lanjut Selisih
-                                                                </button>
-                                                            ) : (
-                                                                <span className="text-[10px] text-amber-700 font-bold italic">
-                                                                    Menunggu Otorisasi Pemilik
-                                                                </span>
-                                                            )
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                        {transfer_list.length === 0 && (
-                                            <tr>
-                                                <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
-                                                    Belum ada riwayat transfer barang antarlokasi.
-                                                </td>
-                                            </tr>
+                        <SampahSurat items={sampahSurat} role={userRole}>
+                            {tokoTransfer.map((toko) => {
+                                const rows = transfer_list.filter((t) => t.id_cabang_asal
+                                    ? t.id_cabang_asal === toko.id_toko
+                                    : t.lokasi_asal === toko.nama_toko || t.lokasi_asal.toUpperCase().includes(toko.id_toko));
+                                const title = !userBranch ? 'Transfer dari ' + toko.nama_toko : toko.id_toko === userBranch ? 'Keluar dari ' + toko.nama_toko : 'Masuk dari ' + toko.nama_toko;
+                                return (
+                                    <section key={toko.id_toko} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                                        <div className={'flex items-center justify-between gap-3 border-b border-slate-200 p-4 ' + (toko.is_pusat ? 'bg-amber-50/50' : 'bg-indigo-50/50')}>
+                                            <h2 className="font-bold text-slate-900">{title}</h2>
+                                            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">{rows.length} transfer</span>
+                                        </div>
+                                        {rows.length === 0 ? (
+                                            <p className="p-8 text-center text-sm text-slate-500">Belum ada transfer dari {toko.nama_toko}.</p>
+                                        ) : (
+                                            <div className="max-h-[32rem] overflow-auto">
+                                                <table aria-label={title} className="w-full text-xs text-left">
+                                                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                                        <tr>
+                                                            <th className="px-5 py-3.5">ID Transfer</th>
+                                                            <th className="px-5 py-3.5">Barang</th>
+                                                            <th className="px-5 py-3.5">Rute Lokasi</th>
+                                                            <th className="px-5 py-3.5 text-center">Diminta</th>
+                                                            <th className="px-5 py-3.5 text-center">Dikirim</th>
+                                                            <th className="px-5 py-3.5 text-center">Diterima Layak</th>
+                                                            <th className="px-5 py-3.5 text-center">Rusak / Hilang</th>
+                                                            <th className="px-5 py-3.5 text-center">Status</th>
+                                                            <th className="px-5 py-3.5 text-right">Aksi</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-100">
+                                                        {rows.map((t) => {
+                                                            const badge = getTransferBadge(t.status, t.status_selisih);
+                                                            const isSelisih = t.status === 'Diterima Berselisih' || t.status_selisih === 'menunggu_penyelesaian';
+                                                            return (
+                                                                <tr key={t.id_transfer} className="hover:bg-slate-50/60 transition">
+                                                                    <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
+                                                                        {t.id_transfer}
+                                                                        {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (
+                                                                            <button type="button" className="mt-1 block font-sans text-xs font-semibold text-blue-700 hover:underline" onClick={() => setDetailTransfer(t.id_transfer)}>
+                                                                                Detail Transfer
+                                                                            </button>
+                                                                        )}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 font-bold text-slate-900">
+                                                                        {t.nama_barang}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5">
+                                                                        <span className="text-slate-800 font-medium">{t.lokasi_asal}</span> &rarr; <span className="text-blue-700 font-semibold">{t.lokasi_tujuan}</span>
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-center font-bold text-slate-800">
+                                                                        {t.jumlah_minta}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-center font-bold text-indigo-700">
+                                                                        {t.jumlah_kirim}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-center font-bold text-emerald-700">
+                                                                        {t.jumlah_terima_layak ?? t.jumlah_terima}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-center">
+                                                                        {t.selisih > 0 ? (
+                                                                            <span className="font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                                                                                {t.selisih} Unit
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="text-slate-400">0</span>
+                                                                        )}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-center">
+                                                                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
+                                                                            {badge.label}
+                                                                        </span>
+                                                                        {t.penyelesaian_selisih && (
+                                                                            <div className="text-[10px] text-slate-500 mt-1 max-w-xs">{t.penyelesaian_selisih}</div>
+                                                                        )}
+                                                                    </td>
+                                                                    <td className="px-5 py-3.5 text-right space-x-1.5">
+                                                                        {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (t.status === 'Diajukan' || (t.status === 'Dalam Pengiriman' && t.jumlah_kirim < t.jumlah_minta)) && (
+                                                                            <button
+                                                                                onClick={() => openKirimModal(t)}
+                                                                                className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
+                                                                            >
+                                                                                {t.jumlah_kirim > 0 ? 'Kirim Sisa' : 'Kirim'}
+                                                                            </button>
+                                                                        )}
+                                                                        {(!userBranch || t.id_cabang_tujuan === userBranch) && t.status === 'Dalam Pengiriman' && (
+                                                                            <button
+                                                                                onClick={() => openTerimaModal(t)}
+                                                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition"
+                                                                            >
+                                                                                Konfirmasi Terima
+                                                                            </button>
+                                                                        )}
+                                                                        {isSelisih && (
+                                                                            userRole === 'pemilik' ? (
+                                                                                <button
+                                                                                    onClick={() => {
+                                                                                        setSelisihModalItem(t);
+                                                                                        setSelisihForm({ tindakan_penyelesaian: 'Penghapusan unit rusak/kurang', alasan: '' });
+                                                                                    }}
+                                                                                    className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-xs transition"
+                                                                                >
+                                                                                    Tindak Lanjut Selisih
+                                                                                </button>
+                                                                            ) : (
+                                                                                <span className="text-[10px] text-amber-700 font-bold italic">
+                                                                                    Menunggu Otorisasi Pemilik
+                                                                                </span>
+                                                                            )
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
                                         )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                                    </section>
+                                );
+                            })}
+                        </SampahSurat>
+                        {detailTransfer && canRecord && (
+                            <DetailTransfer nomor={detailTransfer} items={pengiriman[detailTransfer] || []} close={() => setDetailTransfer(null)} />
+                        )}
                     </div>
                 )}
 
-                {/* TAB 4: STOCK OPNAME & KOREKSI FISIK */}
-                {currentTab === 'opname' && (
-                    <div className="space-y-4">
-                        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                            <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
-                                <div>
-                                    <h2 className="font-bold text-slate-900 text-sm">Penghitungan Stock Opname & Koreksi Stok</h2>
-                                    <p className="text-xs text-slate-500">
-                                        Stok fisik dihitung terhadap acuan sistem. Koreksi hanya dapat diotorisasi oleh <strong>Pemilik</strong> dengan alasan jelas.
-                                    </p>
-                                </div>
-                            </div>
+                {/* TAB 4: STOCK OPNAME & KOREKSI FISIK (TERPISAH PER CABANG) */}
+                {currentTab === 'opname' && canRecord && (
+                    <div className="space-y-6">
+                        {daftar_toko.map((toko) => {
+                            const opnameCabang = opname_list.filter((o) => {
+                                if (o.id_cabang_fisik) return o.id_cabang_fisik === toko.id_toko;
+                                const lokLower = (o.lokasi || '').toLowerCase();
+                                const namaLower = toko.nama_toko.toLowerCase();
+                                if (lokLower.includes(namaLower) || lokLower.replace(/\s/g, '').includes(toko.id_toko.toLowerCase())) return true;
+                                if (toko.is_pusat && (lokLower.includes('pusat') || lokLower.includes('bantul'))) return true;
+                                return false;
+                            });
 
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                                        <tr>
-                                            <th className="px-5 py-3.5">ID Opname & Waktu</th>
-                                            <th className="px-5 py-3.5">Barang</th>
-                                            <th className="px-5 py-3.5">Lokasi</th>
-                                            <th className="px-5 py-3.5 text-center">Acuan Sistem</th>
-                                            <th className="px-5 py-3.5 text-center font-bold">Stok Fisik</th>
-                                            <th className="px-5 py-3.5 text-center">Selisih</th>
-                                            <th className="px-5 py-3.5">Alasan Perhitungan</th>
-                                            <th className="px-5 py-3.5 text-center">Status</th>
-                                            <th className="px-5 py-3.5 text-right">Otorisasi Pemilik</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {opname_list.map((o) => (
-                                            <tr key={o.id_opname} className="hover:bg-slate-50/60 transition">
-                                                <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
-                                                    {o.id_opname}
-                                                    <div className="text-[10px] text-slate-400 font-normal">
-                                                        {o.tanggal_opname}
-                                                    </div>
-                                                </td>
-                                                <td className="px-5 py-3.5 font-bold text-slate-900">{o.nama_barang}</td>
-                                                <td className="px-5 py-3.5 font-semibold text-slate-700">{o.lokasi}</td>
-                                                <td className="px-5 py-3.5 text-center font-semibold text-slate-600">{o.stok_sistem}</td>
-                                                <td className="px-5 py-3.5 text-center font-black text-slate-900 text-sm">{o.stok_fisik} {o.satuan || 'Pcs'}</td>
-                                                <td className="px-5 py-3.5 text-center">
-                                                    <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-black ${
-                                                        o.selisih === 0 ? 'bg-slate-100 text-slate-700' :
-                                                        o.selisih > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                                                    }`}>
-                                                        {o.selisih > 0 ? `+${o.selisih}` : o.selisih}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-slate-600 max-w-xs">{o.alasan || '-'}</td>
-                                                <td className="px-5 py-3.5 text-center">
-                                                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                                        o.status === 'Menunggu Konfirmasi' ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                                                        o.status === 'Disesuaikan' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                                                        o.status === 'Perlu Hitung Ulang' ? 'bg-rose-50 text-rose-800 border-rose-200' :
-                                                        'bg-slate-100 text-slate-700 border-slate-200'
-                                                    }`}>
-                                                        {o.status}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    {o.status === 'Menunggu Konfirmasi' ? (
-                                                        userRole === 'pemilik' ? (
-                                                            <button
-                                                                onClick={() => {
-                                                                    setOpnameConfirmModal(o);
-                                                                    setOpnameConfirmForm({ keputusan: 'setujui', catatan: '' });
-                                                                }}
-                                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                            >
-                                                                Konfirmasi Koreksi
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-[11px] text-amber-700 font-bold italic">
-                                                                Menunggu Otorisasi Pemilik
-                                                            </span>
-                                                        )
-                                                    ) : (
-                                                        <span className="text-[11px] text-slate-400">
-                                                            {o.dikonfirmasi_oleh ? `Oleh: ${o.dikonfirmasi_oleh}` : '-'}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {opname_list.length === 0 && (
-                                            <tr>
-                                                <td colSpan={9} className="px-6 py-12 text-center text-slate-400">
-                                                    Belum ada catatan stock opname fisik.
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                            return (
+                                <div key={toko.id_toko} className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+                                    <div className={`p-4 border-b border-slate-200 flex items-center justify-between ${toko.is_pusat ? 'bg-amber-50/40' : 'bg-indigo-50/40'}`}>
+                                        <h2 className="font-bold text-slate-900">{toko.nama_toko}</h2>
+                                        <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">
+                                            {opnameCabang.length} catatan
+                                        </span>
+                                    </div>
+                                    {opnameCabang.length === 0 ? (
+                                        <p className="p-8 text-center text-sm text-slate-600">
+                                            Belum ada catatan stock opname di {toko.nama_toko}.
+                                        </p>
+                                    ) : (
+                                        <div className="overflow-x-auto">
+                                            <table aria-label={toko.nama_toko} className="w-full text-left text-sm">
+                                                <thead className="bg-slate-50 text-xs text-slate-600">
+                                                    <tr className="[&>th]:px-4 [&>th]:py-3">
+                                                        <th>Barang</th>
+                                                        <th>Lokasi / Rak</th>
+                                                        <th className="text-right">Stok Sistem</th>
+                                                        <th className="text-right">Stok Fisik</th>
+                                                        <th className="text-right">Selisih</th>
+                                                        <th>Status</th>
+                                                        {userRole === 'pemilik' && <th className="text-right">Tindakan</th>}
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {opnameCabang.map((o) => {
+                                                        const pending = o.status_tampilan === 'Menunggu Persetujuan';
+                                                        const done = ['Sesuai', 'Disesuaikan'].includes(o.status_tampilan);
+                                                        const badge = pending ? 'bg-amber-50 text-amber-800' : done ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700';
+                                                        return (
+                                                            <tr key={o.id_opname} className="hover:bg-slate-50/60 [&>td]:px-4 [&>td]:py-4">
+                                                                <td className="min-w-44">
+                                                                    <p className="font-semibold">{o.nama_barang}</p>
+                                                                    <p className="mt-1 text-xs text-slate-500">{o.tanggal_opname.slice(0, 10).split('-').reverse().join('/')} &middot; {o.id_opname}</p>
+                                                                    {o.alasan && <p className="mt-1 max-w-xs text-xs text-slate-600 break-words">{o.alasan}</p>}
+                                                                </td>
+                                                                <td className="min-w-36">
+                                                                    {o.nama_lokasi_fisik || 'Rak tidak tercatat'}
+                                                                    <p className="text-xs text-slate-500">{toko.nama_toko}</p>
+                                                                </td>
+                                                                <td className="text-right tabular-nums whitespace-nowrap">{quantity(o.stok_sistem, o.satuan)}</td>
+                                                                <td className="text-right tabular-nums whitespace-nowrap">{quantity(o.stok_fisik, o.satuan)}</td>
+                                                                <td className="text-right font-semibold tabular-nums whitespace-nowrap">
+                                                                    <span className={o.selisih < 0 ? 'text-rose-700' : o.selisih > 0 ? 'text-emerald-700' : 'text-slate-600'}>
+                                                                        {quantity(o.selisih, o.satuan, true)}
+                                                                    </span>
+                                                                </td>
+                                                                <td>
+                                                                    <span className={'inline-block rounded-lg px-2.5 py-1 text-xs font-semibold ' + badge}>
+                                                                        {o.status_tampilan}
+                                                                    </span>
+                                                                </td>
+                                                                {userRole === 'pemilik' && (
+                                                                    <td className="text-right">
+                                                                        {pending ? (
+                                                                            <button
+                                                                                className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold whitespace-nowrap text-white hover:bg-blue-700"
+                                                                                onClick={() => {
+                                                                                    setOpnameConfirmModal({ ...o, lokasi: toko.nama_toko });
+                                                                                    setOpnameConfirmForm({ keputusan: 'setujui', catatan: '' });
+                                                                                }}
+                                                                            >
+                                                                                Tinjau Koreksi
+                                                                            </button>
+                                                                        ) : '\u2014'}
+                                                                    </td>
+                                                                )}
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
 
@@ -778,6 +945,25 @@ export default function StokIndex({
                             <p className="text-xs text-slate-500 mb-4">{selectedMinItem.nama_barang}</p>
 
                             <form onSubmit={handleSaveMin} className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Cabang Berlaku</label>
+                                    <select
+                                        value={minForm.id_cabang}
+                                        onChange={(e) => {
+                                            const cab = e.target.value;
+                                            const nextMin = cab
+                                                ? (selectedMinItem.batas_minimum_cabang?.[cab] ?? selectedMinItem.stok_minimum)
+                                                : selectedMinItem.stok_minimum;
+                                            setMinForm({ ...minForm, id_cabang: cab, stok_minimum: nextMin });
+                                        }}
+                                        className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
+                                    >
+                                        {!userBranch && <option value="">Semua Cabang (Default Master)</option>}
+                                        {daftar_toko.map(t => (
+                                            <option key={t.id_toko} value={t.id_toko}>{t.nama_toko}</option>
+                                        ))}
+                                    </select>
+                                </div>
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Minimum</label>
                                     <input
@@ -838,30 +1024,43 @@ export default function StokIndex({
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Asal</label>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Penyimpanan Asal</label>
                                         <select
-                                            value={transferReqForm.lokasi_asal}
-                                            onChange={(e) => setTransferReqForm({ ...transferReqForm, lokasi_asal: e.target.value })}
+                                            value={transferReqForm.id_lokasi_asal}
+                                            onChange={(e) => {
+                                                const loc = sources.find(l => l.id_lokasi === e.target.value);
+                                                setTransferReqForm({
+                                                    ...transferReqForm,
+                                                    id_lokasi_asal: e.target.value,
+                                                    id_lokasi_tujuan: destination?.id_cabang === loc?.id_cabang
+                                                        ? daftar_lokasi_penyimpanan.find(l => l.id_cabang !== loc?.id_cabang)?.id_lokasi || ''
+                                                        : transferReqForm.id_lokasi_tujuan,
+                                                });
+                                            }}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
                                         >
-                                            {daftar_toko.map(t => (
-                                                <option key={t.id_toko} value={t.nama_toko}>{t.nama_toko} {t.is_pusat ? '(Pusat)' : ''}</option>
+                                            {sources.map(l => (
+                                                <option key={l.id_lokasi} value={l.id_lokasi}>{l.nama_cabang} / {l.kode_lokasi}{!userBranch && <> ({stockAt(l.id_lokasi)} {transferProduct?.satuan})</>}</option>
                                             ))}
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Tujuan</label>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Penyimpanan Tujuan</label>
                                         <select
-                                            value={transferReqForm.lokasi_tujuan}
-                                            onChange={(e) => setTransferReqForm({ ...transferReqForm, lokasi_tujuan: e.target.value })}
+                                            value={transferReqForm.id_lokasi_tujuan}
+                                            onChange={(e) => setTransferReqForm({ ...transferReqForm, id_lokasi_tujuan: e.target.value })}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
                                         >
-                                            {daftar_toko.map(t => (
-                                                <option key={t.id_toko} value={t.nama_toko}>{t.nama_toko} {t.is_pusat ? '(Pusat)' : ''}</option>
+                                            {daftar_lokasi_penyimpanan.filter(l => l.id_cabang !== origin?.id_cabang).map(l => (
+                                                <option key={l.id_lokasi} value={l.id_lokasi}>{l.nama_cabang} / {l.kode_lokasi}</option>
                                             ))}
                                         </select>
                                     </div>
                                 </div>
+                                <p className="text-xs text-slate-600">
+                                    {origin?.nama_lokasi} ({origin?.kode_lokasi}){userBranch ? ' · Stok diperiksa gudang pengirim.' : <> tersedia {stockAt(transferReqForm.id_lokasi_asal)} {transferProduct?.satuan}.</>}
+                                    {' '}Tujuan {destination?.nama_lokasi}.
+                                </p>
 
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit yang Diminta</label>
@@ -909,13 +1108,58 @@ export default function StokIndex({
                 {/* MODAL 3: KIRIM TRANSFER */}
                 {kirimModalItem && (
                     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
+                        <div className="bg-white rounded-2xl max-w-sm max-h-[90dvh] overflow-y-auto w-full p-6 shadow-2xl border border-slate-100">
                             <h3 className="font-bold text-slate-900 text-base mb-1">Konfirmasi Pengiriman ({kirimModalItem.id_transfer})</h3>
                             <p className="text-xs text-slate-500 mb-4">
-                                {kirimModalItem.nama_barang} &bull; Asal: {kirimModalItem.lokasi_asal}
+                                {kirimModalItem.nama_barang} &bull; {kirimModalItem.lokasi_asal} &rarr; {kirimModalItem.lokasi_tujuan}
                             </p>
 
                             <form onSubmit={handleKirimTransfer} className="space-y-4">
+                                <label className="block text-xs font-semibold text-slate-700">
+                                    Rak asal di {kirimModalItem.lokasi_asal}
+                                    <select required value={kirimForm.id_lokasi_asal}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"
+                                        onChange={(event) => {
+                                            const rack = kirimModalItem.rak_asal?.find(r => r.id_lokasi === event.target.value);
+                                            if (!rack) return;
+                                            setKirimError('');
+                                            setKirimForm({ ...kirimForm, id_lokasi_asal: rack.id_lokasi,
+                                                jumlah_kirim: Math.min(rack.jumlah_stok, kirimModalItem.jumlah_minta - kirimModalItem.jumlah_kirim) });
+                                        }}>
+                                        {kirimModalItem.rak_asal?.map(r => (
+                                            <option key={r.id_lokasi} value={r.id_lokasi} disabled={!r.jumlah_stok}>
+                                                {r.kode_lokasi} (tersedia {r.jumlah_stok} {kirimModalItem.satuan})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-700">
+                                    Rak tujuan di {kirimModalItem.lokasi_tujuan}
+                                    <select required value={kirimForm.id_lokasi_tujuan}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"
+                                        onChange={(e) => setKirimForm({ ...kirimForm, id_lokasi_tujuan: e.target.value })}>
+                                        {Object.entries(kirimModalItem.rak_tujuan ?? {}).map(([id, code]) => (
+                                            <option key={id} value={id}>{code}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                {(!available || !kirimForm.id_lokasi_tujuan) ? (
+                                    <p role="alert" className="text-sm text-red-700">
+                                        {!available ? 'Stok kosong di cabang asal.' : 'Tidak ada rak tujuan aktif di cabang yang berbeda.'}
+                                    </p>
+                                ) : (kirimForm.id_lokasi_asal !== kirimModalItem.id_lokasi_asal || kirimForm.id_lokasi_tujuan !== kirimModalItem.id_lokasi_tujuan) && (
+                                    <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                                        Rak berbeda dari permintaan awal. Periksa kedua rak di atas. Perubahan disimpan saat pengiriman dikonfirmasi.
+                                    </p>
+                                )}
+                                <label className="block text-xs font-semibold text-slate-700">
+                                    Nama kurir
+                                    <input required maxLength={120} value={kirimForm.kurir}
+                                        onChange={(e) => setKirimForm({ ...kirimForm, kurir: e.target.value })}
+                                        className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2" />
+                                </label>
+                                <p className="text-xs text-slate-600">Sisa permintaan {kirimModalItem.jumlah_minta - kirimModalItem.jumlah_kirim} {kirimModalItem.satuan}. Setiap pengiriman memiliki surat jalan sendiri.</p>
+                                {kirimError && <p role="alert" className="text-xs text-red-700">{kirimError}</p>}
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit Dikirim</label>
                                     <input
@@ -923,7 +1167,7 @@ export default function StokIndex({
                                         value={kirimForm.jumlah_kirim}
                                         onChange={(e) => setKirimForm({ ...kirimForm, jumlah_kirim: Number(e.target.value) })}
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs"
-                                        max={kirimModalItem.jumlah_minta}
+                                        max={maxSend}
                                         min="1"
                                         required
                                     />
@@ -953,9 +1197,10 @@ export default function StokIndex({
                                     </button>
                                     <button
                                         type="submit"
-                                        className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs"
+                                        disabled={sending || !kirimForm.id_lokasi_tujuan || !maxSend || kirimForm.jumlah_kirim < 1 || kirimForm.jumlah_kirim > maxSend}
+                                        className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs disabled:opacity-50"
                                     >
-                                        Konfirmasi Pengiriman
+                                        {sending ? 'Menyimpan...' : 'Konfirmasi Pengiriman'}
                                     </button>
                                 </div>
                             </form>
@@ -969,7 +1214,13 @@ export default function StokIndex({
                         <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
                             <h3 className="font-bold text-slate-900 text-base mb-1">Konfirmasi Penerimaan ({terimaModalItem.id_transfer})</h3>
                             <p className="text-xs text-slate-500 mb-3">
-                                {terimaModalItem.nama_barang} &bull; Dikirim: <strong>{terimaModalItem.jumlah_kirim} unit</strong>
+                                {terimaModalItem.nama_barang} &bull; Dikirim: <strong>{terimaModalItem.jumlah_kirim} {terimaModalItem.satuan || 'unit'}</strong>
+                                {terimaModalItem.jumlah_kirim < terimaModalItem.jumlah_minta && (
+                                    <span className="mt-2 block rounded-lg bg-amber-50 p-2 text-amber-900">
+                                        Masih ada {terimaModalItem.jumlah_minta - terimaModalItem.jumlah_kirim} {terimaModalItem.satuan || 'unit'} yang belum dikirim.
+                                        Konfirmasi penerimaan menutup transfer. Kirim sisanya dahulu jika masih ada pengiriman berikutnya.
+                                    </span>
+                                )}
                             </p>
 
                             <form onSubmit={handleTerimaTransfer} className="space-y-4">
@@ -1113,9 +1364,9 @@ export default function StokIndex({
                 )}
 
                 {/* MODAL 6: PENCATATAN STOCK OPNAME FISIK */}
-                {isOpnameModalOpen && (
+                {isOpnameModalOpen && canRecord && (
                     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+                        <div className="bg-white rounded-2xl max-w-md max-h-[90dvh] overflow-y-auto w-full p-6 shadow-2xl border border-slate-100">
                             <h3 className="font-bold text-slate-900 text-lg mb-1">Pencatatan Stock Opname Fisik</h3>
                             <p className="text-xs text-slate-500 mb-4">
                                 Masukkan jumlah fisik aktual di rak/gudang. Sistem akan menyimpan acuan dan selisih secara otomatis.
@@ -1138,18 +1389,36 @@ export default function StokIndex({
                                     </select>
                                 </div>
 
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Penghitungan</label>
-                                    <select
-                                        value={opnameForm.lokasi}
-                                        onChange={(e) => setOpnameForm({ ...opnameForm, lokasi: e.target.value })}
-                                        className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                        required
-                                    >
-                                        {daftar_toko.map(t => (
-                                            <option key={t.id_toko} value={t.nama_toko}>{t.nama_toko} {t.is_pusat ? '(Pusat)' : ''}</option>
-                                        ))}
-                                    </select>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi Penyimpanan</label>
+                                        <select
+                                            value={opnameForm.id_lokasi}
+                                            onChange={(e) => {
+                                                const loc = daftar_lokasi_penyimpanan.find(l => l.id_lokasi === e.target.value);
+                                                setOpnameForm({
+                                                    ...opnameForm,
+                                                    id_lokasi: e.target.value,
+                                                    lokasi: loc?.nama_cabang || opnameForm.lokasi
+                                                });
+                                            }}
+                                            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
+                                            required
+                                        >
+                                            {daftar_lokasi_penyimpanan.map(l => (
+                                                <option key={l.id_lokasi} value={l.id_lokasi}>{l.nama_cabang} / {l.kode_lokasi} / {l.nama_lokasi}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Periode Opname</label>
+                                        <input
+                                            type="month"
+                                            value={opnameForm.periode}
+                                            onChange={(e) => setOpnameForm({ ...opnameForm, periode: e.target.value })}
+                                            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs"
+                                        />
+                                    </div>
                                 </div>
 
                                 <div>
@@ -1202,30 +1471,20 @@ export default function StokIndex({
                 {/* MODAL 7: KONFIRMASI KOREKSI STOCK OPNAME (KHUSUS PEMILIK) */}
                 {opnameConfirmModal && userRole === 'pemilik' && (
                     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+                        <div className="bg-white rounded-2xl max-w-md max-h-[90dvh] overflow-y-auto w-full p-6 shadow-2xl border border-slate-100">
                             <h3 className="font-bold text-slate-900 text-lg mb-1">
-                                Otorisasi Koreksi Opname ({opnameConfirmModal.id_opname})
+                                Tinjau Koreksi ({opnameConfirmModal.id_opname})
                             </h3>
-                            <p className="text-xs text-slate-500 mb-3">
-                                {opnameConfirmModal.nama_barang} &bull; Lokasi: <strong>{opnameConfirmModal.lokasi}</strong>
-                            </p>
-
-                            <div className="p-3 bg-slate-50 rounded-xl text-xs space-y-1 mb-4 border border-slate-200">
-                                <div className="flex justify-between">
-                                    <span className="text-slate-500">Stok Acuan Sistem:</span>
-                                    <span className="font-semibold text-slate-800">{opnameConfirmModal.stok_sistem}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-slate-500">Stok Fisik Dihitung:</span>
-                                    <span className="font-black text-slate-900">{opnameConfirmModal.stok_fisik}</span>
-                                </div>
-                                <div className="flex justify-between pt-1 border-t border-slate-200">
-                                    <span className="text-slate-600 font-bold">Penyesuaian (Selisih):</span>
-                                    <span className={`font-black ${opnameConfirmModal.selisih >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                        {opnameConfirmModal.selisih >= 0 ? `+${opnameConfirmModal.selisih}` : opnameConfirmModal.selisih} Unit
-                                    </span>
-                                </div>
-                            </div>
+                            <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:text-slate-900 [&>dd]:tabular-nums">
+                                <dt>Barang</dt><dd>{opnameConfirmModal.nama_barang}</dd>
+                                <dt>Cabang</dt><dd>{opnameConfirmModal.lokasi}</dd>
+                                <dt>Rak</dt><dd>{opnameConfirmModal.nama_lokasi_fisik || 'Tidak tercatat'}</dd>
+                                <dt>Stok sistem</dt><dd>{quantity(opnameConfirmModal.stok_sistem, opnameConfirmModal.satuan)}</dd>
+                                <dt>Stok fisik</dt><dd>{quantity(opnameConfirmModal.stok_fisik, opnameConfirmModal.satuan)}</dd>
+                                <dt>Selisih</dt><dd>{quantity(opnameConfirmModal.selisih, opnameConfirmModal.satuan, true)}</dd>
+                                <dt className="col-span-2 border-t border-slate-200 pt-2">Alasan koreksi</dt>
+                                <dd className="col-span-2 break-words whitespace-pre-wrap text-left!">{opnameConfirmModal.alasan || 'Tidak tercatat'}</dd>
+                            </dl>
 
                             <form onSubmit={handleKonfirmasiOpname} className="space-y-4">
                                 <div>
@@ -1288,6 +1547,13 @@ export default function StokIndex({
                     </div>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }
+
+StokIndex.layout = {
+    breadcrumbs: [
+        { title: 'AR Computer', href: '/dashboard' },
+        { title: 'Persediaan & Stok', href: '/stok' },
+    ],
+};

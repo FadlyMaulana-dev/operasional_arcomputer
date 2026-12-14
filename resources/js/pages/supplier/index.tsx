@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
 import {
     Truck, Search, Plus, Edit3, Trash2, Power, Phone,
     MapPin, CheckCircle2, History, X, ShoppingCart, DollarSign
@@ -98,10 +97,10 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AR Computer', href: '/dashboard' }, { title: 'Supplier', href: '/supplier' }]}>
+        <>
             <Head title="Supplier" />
 
-            <div className="flex flex-col gap-6 p-8 bg-slate-50 min-h-screen">
+            <div className="operational-page">
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -380,6 +379,13 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                     </div>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }
+
+SupplierIndex.layout = {
+    breadcrumbs: [
+        { title: 'AR Computer', href: '/dashboard' },
+        { title: 'Supplier', href: '/supplier' },
+    ],
+};

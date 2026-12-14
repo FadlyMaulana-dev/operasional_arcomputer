@@ -16,14 +16,18 @@ class DashboardController extends Controller
         $user = $request->user();
         $role = $user->role ?? 'pemilik';
         $now = Carbon::now();
-        $lokasiFilter = $request->query('lokasi', 'semua');
+        $lokasiFilter = $user->id_cabang ?? $request->query('lokasi', 'semua');
+        $branch = $lokasiFilter === 'semua' ? null : $lokasiFilter;
 
         $gudangPusat = InventoryService::getGudangPusat();
-        $lokasiList = DB::table('toko')->where('is_active', 1)->orderBy('is_pusat', 'desc')->orderBy('nama_toko', 'asc')->get();
+        $lokasiList = DB::table('toko')->when($user->id_cabang, fn ($q, $id) => $q->where('id_toko', $id))->where('is_active', 1)->orderBy('is_pusat', 'desc')->orderBy('nama_toko', 'asc')->get();
 
         // 1. Stok per lokasi aktual
         $stokPerLokasi = [];
         foreach ($lokasiList as $lokasi) {
+            if ($branch && $branch !== $lokasi->id_toko) {
+                continue;
+            }
             $sumToko = DB::table('stok_per_toko')->where('id_toko', $lokasi->id_toko)->sum('jumlah');
             $stokPerLokasi[] = [
                 'id' => $lokasi->id_toko,
@@ -36,18 +40,12 @@ class DashboardController extends Controller
         }
 
         // 2. Ringkasan Stok Minimum
-        $stokMinimumQuery = DB::table('barang as b')
-            ->leftJoin('kategori as k', 'k.id_kategori', '=', 'b.id_kategori')
-            ->where('b.is_active', 1)
-            ->whereRaw('b.total_stok <= COALESCE(b.stok_minimum, 5)')
-            ->select('b.id_barang', 'b.nama_barang', 'b.total_stok', 'b.stok_minimum', 'b.satuan', 'k.nama_kategori')
-            ->orderBy('b.total_stok', 'asc');
-
+        $stokMinimumQuery = InventoryService::stokKritisCabang($lokasiFilter)->orderBy('total_stok');
         $totalStokMinimum = $stokMinimumQuery->count();
         $barangDiBawahMinimum = $stokMinimumQuery->take(5)->get();
 
         // 3. Usulan Pembelian Menunggu Persetujuan Pemilik
-        $usulanMenungguPersetujuanQuery = DB::table('pembelian as p')
+        $usulanMenungguPersetujuanQuery = DB::table('pembelian as p')->when($branch, fn ($q, $id) => $q->where('p.id_cabang_penerima', $id))
             ->leftJoin('supplier as s', 's.id_supplier', '=', 'p.id_supplier')
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'p.id_pengguna')
             ->where('p.status', 'menunggu_persetujuan')
@@ -83,7 +81,7 @@ class DashboardController extends Controller
         }
 
         // 4. PO Belum Diterima Seluruhnya (status: disetujui atau diterima_sebagian)
-        $pembelianBelumDiterimaQuery = DB::table('pembelian as p')
+        $pembelianBelumDiterimaQuery = DB::table('pembelian as p')->when($branch, fn ($q, $id) => $q->where('p.id_cabang_penerima', $id))
             ->leftJoin('supplier as s', 's.id_supplier', '=', 'p.id_supplier')
             ->whereIn('p.status', ['disetujui', 'diterima_sebagian'])
             ->select('p.id_pembelian', 'p.tanggal_pembelian', 's.nama_supplier', 'p.total_pembelian', 'p.status')
@@ -93,28 +91,17 @@ class DashboardController extends Controller
         $pembelianBelumDiterima = $pembelianBelumDiterimaQuery->take(5)->get();
 
         // 5. Transfer dalam pengiriman
-        $transferPengirimanQuery = DB::table('transfer_barang as t')
+        $transferPengirimanQuery = DB::table('transfer_barang as t')->when($branch, fn ($q) => $q->where(fn ($w) => $w->where('t.id_cabang_asal', $branch)->orWhere('t.id_cabang_tujuan', $branch)))
             ->join('barang as b', 'b.id_barang', '=', 't.id_barang')
             ->where('t.status', 'Dalam Pengiriman')
             ->select('t.id_transfer', 't.id_barang', 'b.nama_barang', 't.lokasi_asal', 't.lokasi_tujuan', 't.jumlah_kirim', 't.tanggal_kirim')
             ->orderBy('t.tanggal_kirim', 'desc');
 
-        if ($lokasiFilter && $lokasiFilter !== 'semua') {
-            $tokoObj = $lokasiList->firstWhere('id_toko', $lokasiFilter);
-            $nama = $tokoObj ? $tokoObj->nama_toko : $lokasiFilter;
-            $transferPengirimanQuery->where(function ($q) use ($lokasiFilter, $nama) {
-                $q->where('t.lokasi_asal', 'like', "%{$lokasiFilter}%")
-                  ->orWhere('t.lokasi_asal', 'like', "%{$nama}%")
-                  ->orWhere('t.lokasi_tujuan', 'like', "%{$lokasiFilter}%")
-                  ->orWhere('t.lokasi_tujuan', 'like', "%{$nama}%");
-            });
-        }
-
         $totalTransferPengiriman = $transferPengirimanQuery->count();
         $transferDalamPengiriman = $transferPengirimanQuery->take(5)->get();
 
         // 6. Transfer Berselisih (status 'Diterima Berselisih' atau status_selisih 'menunggu_penyelesaian')
-        $transferBerselisihQuery = DB::table('transfer_barang as t')
+        $transferBerselisihQuery = DB::table('transfer_barang as t')->when($branch, fn ($q) => $q->where(fn ($w) => $w->where('t.id_cabang_asal', $branch)->orWhere('t.id_cabang_tujuan', $branch)))
             ->join('barang as b', 'b.id_barang', '=', 't.id_barang')
             ->where(function ($q) {
                 $q->where('t.status', 'Diterima Berselisih')
@@ -129,18 +116,20 @@ class DashboardController extends Controller
         $transferBerselisih = $transferBerselisihQuery->take(5)->get();
 
         // 7. Pengajuan Menunggu Pemeriksaan
-        $pengajuanMenunggu = DB::table('pengajuan_kebutuhan')->where('status', 'diajukan')->count();
+        $pengajuanMenunggu = DB::table('pengajuan_kebutuhan')->when($branch, fn ($q, $id) => $q->where('id_cabang_pemohon', $id))->where('status', 'diajukan')->count();
 
         // 8. Metrik Finansial & Operasional untuk Pemilik
-        $totalOmset = (float) DB::table('penjualan')->sum('total_bayar');
-        $totalPengadaan = (float) DB::table('pembelian')->whereIn('status', ['disetujui', 'selesai', 'diterima_sebagian', 'diterima_seluruhnya'])->sum('total_pembelian');
-        $totalNilaiAset = (float) (DB::table('barang')->where('is_active', 1)->select(DB::raw('SUM(total_stok * COALESCE(harga_beli, 0)) as total'))->first()->total ?? 0);
-        $totalBiayaJasaServis = (float) DB::table('servis')->sum('biaya_jasa');
+        $totalOmset = (float) DB::table('penjualan')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->sum('total_bayar');
+        $totalPengadaan = (float) DB::table('pembelian')->when($branch, fn ($q, $id) => $q->where('id_cabang_penerima', $id))->whereIn('status', ['disetujui', 'selesai', 'diterima_sebagian', 'diterima_seluruhnya'])->sum('total_pembelian');
+        $totalNilaiAset = $branch ? (float) DB::table('stok_per_toko as st')->join('barang as b', 'b.id_barang', 'st.id_barang')
+            ->where('b.is_active', 1)->where('st.id_toko', $branch)->sum(DB::raw('st.jumlah * b.harga_beli')) : (float) (DB::table('barang')->where('is_active', 1)->select(DB::raw('SUM(total_stok * COALESCE(harga_beli, 0)) as total'))->first()->total ?? 0);
+        $totalBiayaJasaServis = (float) DB::table('servis')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->sum('biaya_jasa');
 
         // 9. Metrik & Data untuk Kasir / Penjualan
-        $totalTransaksiPenjualan = DB::table('penjualan')->count();
-        $totalPelanggan = DB::table('pelanggan')->count();
-        $penjualanTerbaru = DB::table('penjualan as p')
+        $totalTransaksiPenjualan = DB::table('penjualan')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->count();
+        $totalPelanggan = $branch ? DB::table('penjualan')->where('id_cabang', $branch)->pluck('id_pelanggan')
+            ->merge(DB::table('servis')->where('id_cabang', $branch)->pluck('id_pelanggan'))->filter()->unique()->count() : DB::table('pelanggan')->count();
+        $penjualanTerbaru = DB::table('penjualan as p')->when($branch, fn ($q, $id) => $q->where('p.id_cabang', $id))
             ->leftJoin('pelanggan as pl', 'pl.id_pelanggan', '=', 'p.id_pelanggan')
             ->select(
                 'p.id_penjualan',
@@ -154,7 +143,7 @@ class DashboardController extends Controller
             ->take(6)
             ->get();
 
-        $produkTerlaris = DB::table('detail_penjualan as dp')
+        $produkTerlaris = DB::table('detail_penjualan as dp')->when($branch, fn ($q) => $q->whereIn('dp.id_penjualan', DB::table('penjualan')->where('id_cabang', $branch)->select('id_penjualan')))
             ->join('barang as b', 'b.id_barang', '=', 'dp.id_barang')
             ->select('b.id_barang', 'b.nama_barang', 'b.satuan', 'b.total_stok', DB::raw('SUM(dp.jumlah) as total_terjual'), DB::raw('SUM(dp.subtotal) as total_nominal'))
             ->groupBy('b.id_barang', 'b.nama_barang', 'b.satuan', 'b.total_stok')
@@ -163,12 +152,12 @@ class DashboardController extends Controller
             ->get();
 
         // 10. Metrik & Data untuk Teknisi / Servis
-        $totalServis = DB::table('servis')->count();
-        $servisDalamProses = DB::table('servis')->whereIn('status_servis', ['Proses', 'Dalam Proses', 'Dikerjakan', 'Menunggu Sparepart'])->count();
-        $servisMenunggu = DB::table('servis')->whereIn('status_servis', ['Menunggu', 'Pemeriksaan', 'Baru'])->count();
-        $servisSelesai = DB::table('servis')->whereIn('status_servis', ['Selesai', 'Diambil', 'Sudah Diambil'])->count();
+        $totalServis = DB::table('servis')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->count();
+        $servisDalamProses = DB::table('servis')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->whereIn('status_servis', ['Proses', 'Dalam Proses', 'Dikerjakan', 'Menunggu Sparepart'])->count();
+        $servisMenunggu = DB::table('servis')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->whereIn('status_servis', ['Menunggu', 'Pemeriksaan', 'Baru'])->count();
+        $servisSelesai = DB::table('servis')->when($branch, fn ($q, $id) => $q->where('id_cabang', $id))->whereIn('status_servis', ['Selesai', 'Selesai Dikerjakan', 'Siap Diserahkan', 'Diserahkan', 'Diambil', 'Sudah Diambil'])->count();
 
-        $servisTerbaru = DB::table('servis as s')
+        $servisTerbaru = DB::table('servis as s')->when($branch, fn ($q, $id) => $q->where('s.id_cabang', $id))
             ->leftJoin('pelanggan as pl', 'pl.id_pelanggan', '=', 's.id_pelanggan')
             ->select(
                 's.id_servis',
@@ -215,15 +204,12 @@ class DashboardController extends Controller
             $date = $now->copy()->subDays($i)->format('Y-m-d');
             $dateLabel = $now->copy()->subDays($i)->translatedFormat('d M');
 
-            $mQuery = DB::table('mutasi_stok')->whereDate('tanggal_mutasi', $date);
+            $mQuery = DB::table('mutasi_stok')->whereDate('tanggal_mutasi', $date)
+                ->whereNotIn('jenis_mutasi', ['Distribusi Masuk', 'Distribusi Keluar']);
 
-            if ($lokasiFilter && $lokasiFilter !== 'semua') {
-                $tokoObj = $lokasiList->firstWhere('id_toko', $lokasiFilter);
-                $nama = $tokoObj ? $tokoObj->nama_toko : $lokasiFilter;
-                $mQuery->where(function ($q) use ($lokasiFilter, $nama) {
-                    $q->where('lokasi', 'like', "%{$lokasiFilter}%")
-                      ->orWhere('lokasi', 'like', "%{$nama}%");
-                });
+            if ($branch) {
+                $mQuery->whereIn(DB::raw('CASE WHEN jumlah < 0 THEN id_lokasi_asal ELSE id_lokasi_tujuan END'),
+                    DB::table('lokasi_penyimpanan')->where('id_cabang', $branch)->select('id_lokasi'));
             }
 
             $mutasiHariIni = $mQuery->get();
@@ -260,6 +246,27 @@ class DashboardController extends Controller
             ];
         }
 
+        if ($branch) {
+            $stocks = DB::table('stok_per_toko')->where('id_toko', $branch)->pluck('jumlah', 'id_barang');
+            foreach ($produkTerlaris as $item) {
+                $item->total_stok = $stocks[$item->id_barang] ?? 0;
+            }
+        }
+        if ($role !== 'pemilik') {
+            unset($stats['totalNilaiAset'], $stats['totalPengadaan']);
+            $daftarUsulanMenunggu = [];
+            if ($role !== 'penjualan') {
+                $penjualanTerbaru = $produkTerlaris = [];
+                unset($stats['totalOmset']);
+            }
+            if (!in_array($role, ['service', 'servise'], true)) {
+                $servisTerbaru = [];
+                unset($stats['totalBiayaJasaServis']);
+            }
+            if ($role !== 'gudang') {
+                $pembelianBelumDiterima = $transferDalamPengiriman = $transferBerselisih = [];
+            }
+        }
         return Inertia::render('dashboard', [
             'stats' => $stats,
             'stokPerLokasi' => $stokPerLokasi,

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
 import { 
     Package, Search, Plus, AlertCircle, Edit3, Trash2, 
     Barcode, Layers, DollarSign, Filter, X, CheckCircle2, Power, Eye
@@ -32,6 +31,7 @@ interface BarangItem {
 }
 
 interface Props {
+    userBranch?: string;
     barangs: BarangItem[];
     kategoriList: Kategori[];
     filters: {
@@ -41,7 +41,7 @@ interface Props {
     };
 }
 
-export default function BarangIndex({ barangs = [], kategoriList = [], filters = {} }: Props) {
+export default function BarangIndex({ userBranch, barangs = [], kategoriList = [], filters = {} }: Props) {
     const [search, setSearch] = useState(filters.search || '');
     const [selectedKategori, setSelectedKategori] = useState(filters.kategori || '');
     const [statusActive, setStatusActive] = useState(filters.status_active || 'semua');
@@ -148,10 +148,10 @@ export default function BarangIndex({ barangs = [], kategoriList = [], filters =
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AR Computer', href: '/dashboard' }, { title: 'Katalog Barang', href: '/barang' }]}>
+        <>
             <Head title="Katalog Barang" />
 
-            <div className="flex flex-col gap-6 p-8 bg-slate-50 min-h-screen">
+            <div className="operational-page">
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -363,8 +363,8 @@ export default function BarangIndex({ barangs = [], kategoriList = [], filters =
                                 <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
                                     <div className="text-xs text-blue-700 font-semibold mb-1">Sebaran Stok</div>
                                     <div className="flex justify-between text-xs text-slate-700">
-                                        <span>Gudang Utama: <b>{detailItem.stok_gudang}</b></span>
-                                        <span>Cabang / Toko: <b>{detailItem.stok_toko}</b></span>
+                                        {userBranch ? <span>{userBranch} · <b>{detailItem.total_stok}</b></span> : <><span>Gudang Utama: <b>{detailItem.stok_gudang}</b></span>
+                                        <span>Cabang / Toko: <b>{detailItem.stok_toko}</b></span></>}
                                         <span>Batas Min: <b>{detailItem.stok_minimum}</b></span>
                                     </div>
                                 </div>
@@ -504,6 +504,7 @@ export default function BarangIndex({ barangs = [], kategoriList = [], filters =
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">Batas Stok Minimum</label>
                                         <input
                                             type="number"
+                                            disabled={Boolean(editItem && userBranch)}
                                             value={form.stok_minimum}
                                             onChange={(e) => setForm({ ...form, stok_minimum: e.target.value })}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -512,7 +513,7 @@ export default function BarangIndex({ barangs = [], kategoriList = [], filters =
                                     </div>
                                     {isAddOpen && (
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Stok Awal Gudang</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Stok Awal Gudang {userBranch || 'Pusat'}</label>
                                             <input
                                                 type="number"
                                                 value={form.stok_gudang}
@@ -567,6 +568,13 @@ export default function BarangIndex({ barangs = [], kategoriList = [], filters =
                     </div>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }
+
+BarangIndex.layout = {
+    breadcrumbs: [
+        { title: 'AR Computer', href: '/dashboard' },
+        { title: 'Katalog Barang', href: '/barang' },
+    ],
+};

@@ -13,6 +13,7 @@ class PenerimaanBarang extends Model
 
     protected $fillable = [
         'id_penerimaan',
+        'id_detail_pembelian',
         'id_pembelian',
         'id_barang',
         'jumlah_dipesan',
@@ -22,9 +23,19 @@ class PenerimaanBarang extends Model
         'kondisi_barang',
         'lokasi_penerimaan',
         'catatan',
+        'catatan_pemeriksaan',
         'diterima_oleh',
+        'id_petugas',
         'tanggal_terima',
+        'waktu_terima',
+        'waktu_konfirmasi',
+        'status_penerimaan',
     ];
+
+    public function detailPembelian()
+    {
+        return $this->belongsTo(DetailPembelian::class, 'id_detail_pembelian', 'id_detail_pembelian');
+    }
 
     public function pembelian()
     {
@@ -34,5 +45,15 @@ class PenerimaanBarang extends Model
     public function barang()
     {
         return $this->belongsTo(Barang::class, 'id_barang', 'id_barang');
+    }
+
+    public function petugas()
+    {
+        return $this->belongsTo(Pengguna::class, 'id_petugas', 'id_pengguna');
+    }
+
+    public function mutasiStoks()
+    {
+        return $this->hasMany(MutasiStok::class, 'id_penerimaan', 'id_penerimaan');
     }
 }

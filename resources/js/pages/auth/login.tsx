@@ -40,7 +40,7 @@ const roleList = [
     {
         id: 'gudang' as Role,
         label: 'Gudang',
-        desc: 'Katalog barang, stok multi-cabang, transfer, dan opname.',
+        desc: 'Katalog barang, stok cabang Anda, transfer, dan opname.',
         icon: Store,
     },
     {
@@ -523,7 +523,7 @@ export default function Login({ status, canResetPassword }: Props) {
                 <section className="arl-side">
                     <div className="arl-box">
                         <h2 className="arl-h2">Masuk</h2>
-                        <p className="arl-sub">Pilih peran, lalu masukkan akun pegawai yang sudah terdaftar.</p>
+                        <p className="arl-sub">Pilih peran dan masuk dengan akun Anda. Cabang mengikuti penugasan akun.</p>
 
                         {status && (
                             <div role="status" className="arl-flash">
@@ -534,6 +534,7 @@ export default function Login({ status, canResetPassword }: Props) {
 
                         <Form
                             {...store.form()}
+                            transform={data => ({ ...data, username: String(data.username ?? '').trim() })}
                             resetOnSuccess={['password']}
                             className="arl-form"
                             aria-label="Form masuk AR Computer"
@@ -589,13 +590,15 @@ export default function Login({ status, canResetPassword }: Props) {
                                                 required
                                                 readOnly={processing}
                                                 autoComplete="username"
+                                                autoCapitalize="none"
+                                                spellCheck={false}
                                                 placeholder="Masukkan nama pengguna"
                                                 aria-invalid={Boolean(errors.username)}
                                                 aria-describedby={errors.username ? 'username-error' : undefined}
                                                 className="arl-input"
                                             />
                                         </div>
-                                        <InputError id="username-error" message={errors.username} />
+                                        <InputError id="username-error" message={errors.username === 'These credentials do not match our records.' ? 'Nama pengguna atau kata sandi tidak cocok. Periksa isian otomatis dan gunakan ikon mata untuk memeriksa kata sandi.' : errors.username} />
                                     </div>
 
                                     {/* Kata sandi */}

@@ -140,4 +140,36 @@
     body {
         @apply bg-background text-foreground;
     }
+
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='submit']):not([type='button']):not(.arl-input),
+    textarea,
+    select {
+        color: #000000;
+        caret-color: #000000;
+        background-color: #ffffff;
+    }
+
+    select option {
+        color: #000000;
+        background-color: #ffffff;
+    }
+
+    input:not(.arl-input)::placeholder,
+    textarea::placeholder {
+        color: #64748b;
+        opacity: 1;
+    }
+}
+
+@layer components {
+    .operational-page {
+        @apply flex min-w-0 flex-1 flex-col gap-6 bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8 print:bg-white print:p-0;
+    }
+}
+
+@media print {
+    [data-slot="sidebar-wrapper"] > [data-slot="sidebar"],
+    [data-slot="sidebar-inset"] > header {
+        display: none;
+    }
 }

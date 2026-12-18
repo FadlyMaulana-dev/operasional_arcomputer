@@ -46,7 +46,7 @@ import {
     Cell
 } from 'recharts';
 
-type RoleTab = 'pemilik' | 'gudang' | 'penjualan' | 'service';
+type RoleTab = 'admin' | 'gudang' | 'penjualan' | 'service';
 
 export default function Dashboard() {
     const {
@@ -57,7 +57,6 @@ export default function Dashboard() {
         pembelianBelumDiterima = [],
         transferDalamPengiriman = [],
         transferBerselisih = [],
-        usulanMenungguPersetujuan = [],
         lokasiList = [],
         gudangPusat,
         charts,
@@ -66,7 +65,7 @@ export default function Dashboard() {
         servisTerbaru = [],
         filters = {},
         currentDate,
-        userRole = 'pemilik'
+        userRole = 'admin'
     } = usePage().props as any;
 
     const user = auth.user as User;
@@ -76,7 +75,7 @@ export default function Dashboard() {
         if (userRole === 'service' || userRole === 'servise' || userRole === 'teknisi') return 'service';
         if (userRole === 'penjualan' || userRole === 'kasir') return 'penjualan';
         if (userRole === 'gudang') return 'gudang';
-        return 'pemilik';
+        return 'admin';
     };
 
     const [activeTab, setActiveTab] = useState<RoleTab>(getInitialTab());
@@ -84,21 +83,9 @@ export default function Dashboard() {
     // Filter lokasi state
     const [selectedLokasi, setSelectedLokasi] = useState<string>(filters?.lokasi || 'semua');
 
-    // Modal Persetujuan Pemilik
-    const [approvalModal, setApprovalModal] = useState<any>(null);
-    const [approvalForm, setApprovalForm] = useState({ status: 'disetujui', catatan: '' });
-
     const handleFilterLokasi = (lokasiId: string) => {
         setSelectedLokasi(lokasiId);
         router.get('/dashboard', { lokasi: lokasiId }, { preserveState: true, preserveScroll: true });
-    };
-
-    const handleSimpanApproval = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!approvalModal) return;
-        router.post(`/pengadaan/po/${approvalModal.id_pembelian}/approve`, approvalForm, {
-            onSuccess: () => setApprovalModal(null)
-        });
     };
 
     const displayStats = stats || {
@@ -132,8 +119,8 @@ export default function Dashboard() {
     };
 
     const roleBadges: Record<RoleTab, { label: string; icon: any; color: string; bg: string; border: string }> = {
-        pemilik: {
-            label: 'Pemilik (Eksekutif)',
+        admin: {
+            label: 'Admin',
             icon: Shield,
             color: 'text-indigo-600',
             bg: 'bg-indigo-50',
@@ -185,12 +172,12 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    {userRole === 'pemilik' && <select aria-label="Filter cabang" value={selectedLokasi} onChange={e => handleFilterLokasi(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    {userRole === 'admin' && <select aria-label="Filter cabang" value={selectedLokasi} onChange={e => handleFilterLokasi(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                         <option value="semua">Semua cabang</option>
                         {lokasiList.map((loc: any) => <option key={loc.id_toko} value={loc.id_toko}>{loc.nama_toko}</option>)}
                     </select>}
-                    <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/80">
-                        {(['pemilik', 'gudang', 'penjualan', 'service'] as RoleTab[]).filter(tab => userRole === "pemilik" || tab === getInitialTab()).map((tab) => {
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center [&>button:only-child]:col-span-full gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/80">
+                        {(['admin', 'gudang', 'penjualan', 'service'] as RoleTab[]).filter(tab => userRole === "admin" || tab === getInitialTab()).map((tab) => {
                             const badge = roleBadges[tab];
                             const Icon = badge.icon;
                             const isActive = activeTab === tab;
@@ -198,7 +185,7 @@ export default function Dashboard() {
                                 <button
                                     key={tab}
                                     onClick={() => setActiveTab(tab)}
-                                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                                    className={`flex min-h-11 items-center justify-center gap-2 px-2 sm:min-h-0 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition ${
                                         isActive
                                             ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
                                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -206,7 +193,7 @@ export default function Dashboard() {
                                 >
                                     <Icon className={`w-3.5 h-3.5 ${isActive ? badge.color : 'text-slate-400'}`} />
                                     <span>{badge.label}</span>
-                                    {tab === 'pemilik' && displayStats.menungguPersetujuan > 0 && (
+                                    {tab === 'admin' && displayStats.menungguPersetujuan > 0 && (
                                         <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
                                     )}
                                     {tab === 'gudang' && displayStats.stokKritis > 0 && (
@@ -221,7 +208,7 @@ export default function Dashboard() {
                 {/* ======================================================== */}
                 {/* 1. VIEW DASHBOARD PEMILIK (EKSEKUTIF & KEUANGAN)         */}
                 {/* ======================================================== */}
-                {activeTab === 'pemilik' && (
+                {activeTab === 'admin' && (
                     <div className="space-y-6">
                         {/* 4 Kartu Metrik Finansial & Bisnis */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -310,95 +297,9 @@ export default function Dashboard() {
                             </div>
                         </div>
 
-                        {/* Panel Otorisasi Usulan Pembelian */}
-                        {usulanMenungguPersetujuan.length > 0 && (
-                            <div className="bg-white rounded-2xl border border-indigo-200 shadow-xs overflow-hidden">
-                                <div className="px-6 py-4 bg-indigo-50/70 border-b border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                                            <ClipboardList className="w-5 h-5" />
-                                        </div>
-                                        <div>
-                                            <h2 className="font-bold text-indigo-950 text-sm">Usulan Pembelian Menunggu Persetujuan Anda (Pemilik Toko)</h2>
-                                            <p className="text-xs text-indigo-700">Tinjau rincian barang, supplier, dan anggaran sebelum otorisasi.</p>
-                                        </div>
-                                    </div>
-                                    <span className="px-3 py-1 bg-indigo-600 text-white text-xs font-extrabold rounded-full shadow-xs self-start sm:self-center">
-                                        {usulanMenungguPersetujuan.length} Menunggu Keputusan
-                                    </span>
-                                </div>
-
-                                <div className="divide-y divide-slate-100">
-                                    {usulanMenungguPersetujuan.map((po: any) => (
-                                        <div key={po.id_pembelian} className="p-5 hover:bg-indigo-50/20 transition">
-                                            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                                                <div className="flex-1 space-y-2">
-                                                    <div className="flex items-center gap-3">
-                                                        <span className="font-mono font-extrabold text-indigo-900 text-sm">{po.id_pembelian}</span>
-                                                        <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-full">
-                                                            Menunggu Keputusan
-                                                        </span>
-                                                        <span className="text-xs text-slate-400">Diajukan: {po.tanggal_pembelian}</span>
-                                                    </div>
-                                                    <div className="text-xs text-slate-600">
-                                                        <span>Supplier: <strong className="text-slate-900">{po.nama_supplier || 'Supplier'}</strong></span>
-                                                        <span className="mx-2 text-slate-300">•</span>
-                                                        <span>Diajukan oleh: <strong className="text-slate-800">{po.diajukan_oleh || 'Staf Gudang'}</strong></span>
-                                                    </div>
-                                                    {po.items && po.items.length > 0 && (
-                                                        <div className="flex flex-wrap gap-2 pt-1">
-                                                            {po.items.map((item: any, idx: number) => (
-                                                                <span key={idx} className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium">
-                                                                    {item.nama_barang} &times; <strong>{item.jumlah}</strong> {item.satuan || 'Pcs'}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                    {po.catatan && (
-                                                        <p className="text-xs text-slate-500 italic bg-slate-50 p-2 rounded-lg border border-slate-100">
-                                                            {po.catatan}
-                                                        </p>
-                                                    )}
-                                                </div>
-
-                                                <div className="flex flex-col items-end gap-3 shrink-0">
-                                                    <div className="text-right">
-                                                        <div className="text-[11px] text-slate-400 uppercase tracking-wide">Total Anggaran</div>
-                                                        <div className="text-xl font-black text-indigo-900">
-                                                            {formatRupiah(po.total_pembelian)}
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex gap-2">
-                                                        <button
-                                                            onClick={() => {
-                                                                setApprovalModal(po);
-                                                                setApprovalForm({ status: 'ditolak', catatan: '' });
-                                                            }}
-                                                            className="px-4 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
-                                                        >
-                                                            <XCircle className="w-4 h-4" /> Tolak
-                                                        </button>
-                                                        <button
-                                                            onClick={() => {
-                                                                setApprovalModal(po);
-                                                                setApprovalForm({ status: 'disetujui', catatan: '' });
-                                                            }}
-                                                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5"
-                                                        >
-                                                            <CheckCircle2 className="w-4 h-4" /> Setujui Pembelian
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
                         {/* Grafik Pergerakan Stok & Komposisi Kategori */}
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="lg:col-span-2 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
                                         <div>
@@ -443,7 +344,7 @@ export default function Dashboard() {
                                 </Link>
                             </div>
 
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
                                         <div>
@@ -553,7 +454,7 @@ export default function Dashboard() {
                             </Link>
 
                             <Link
-                                href="/pengadaan?tab=persetujuan"
+                                href="/pengadaan?tab=po"
                                 className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition flex flex-col justify-between group"
                             >
                                 <div>
@@ -644,7 +545,7 @@ export default function Dashboard() {
                         {/* Baris Ringkasan Rinci: Stok Per Lokasi & Kritis & Transfer */}
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             {/* Ringkasan Stok per Lokasi */}
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
                                         <div>
@@ -696,7 +597,7 @@ export default function Dashboard() {
                             </div>
 
                             {/* Barang di Bawah Batas Minimum */}
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
                                         <div>
@@ -743,7 +644,7 @@ export default function Dashboard() {
                             </div>
 
                             {/* Transfer Transit & Berselisih */}
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
                                         <div>
@@ -984,7 +885,7 @@ export default function Dashboard() {
                             </div>
 
                             {/* Produk Terlaris / Fast-Moving */}
-                            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
                                         <div>
@@ -1224,73 +1125,6 @@ export default function Dashboard() {
 
             </div>
 
-            {/* MODAL PERSETUJUAN PEMILIK */}
-            {approvalModal && (
-                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
-                        <h3 className="font-bold text-slate-900 text-lg mb-1">
-                            Keputusan Otorisasi Pembelian ({approvalModal.id_pembelian})
-                        </h3>
-                        <p className="text-xs text-slate-500 mb-4">
-                            Supplier: <strong>{approvalModal.nama_supplier}</strong> &bull; Anggaran: <strong>{formatRupiah(approvalModal.total_pembelian)}</strong>
-                        </p>
-                        <form onSubmit={handleSimpanApproval} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">Keputusan Pemilik</label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setApprovalForm({ ...approvalForm, status: 'disetujui' })}
-                                        className={`p-3 rounded-xl border text-xs font-bold text-center transition flex items-center justify-center gap-1.5 ${
-                                            approvalForm.status === 'disetujui'
-                                                ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                                                : 'border-slate-200 text-slate-600'
-                                        }`}
-                                    >
-                                        <CheckCircle2 className="w-4 h-4" /> Setujui PO
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setApprovalForm({ ...approvalForm, status: 'ditolak' })}
-                                        className={`p-3 rounded-xl border text-xs font-bold text-center transition flex items-center justify-center gap-1.5 ${
-                                            approvalForm.status === 'ditolak'
-                                                ? 'border-rose-600 bg-rose-50 text-rose-800'
-                                                : 'border-slate-200 text-slate-600'
-                                        }`}
-                                    >
-                                        <XCircle className="w-4 h-4" /> Tolak PO
-                                    </button>
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">Catatan / Alasan Keputusan</label>
-                                <textarea
-                                    value={approvalForm.catatan}
-                                    onChange={(e) => setApprovalForm({ ...approvalForm, catatan: e.target.value })}
-                                    rows={2}
-                                    placeholder="Catatan anggaran atau alasan keputusan..."
-                                    className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                            </div>
-                            <div className="flex justify-end gap-2 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setApprovalModal(null)}
-                                    className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    className={`px-5 py-2 ${approvalForm.status === 'disetujui' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'} text-white rounded-xl text-xs font-semibold shadow-xs`}
-                                >
-                                    Simpan Keputusan
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
         </>
     );
 }

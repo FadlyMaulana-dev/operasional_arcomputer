@@ -6,6 +6,7 @@ use App\Models\Barang;
 use App\Models\Kategori;
 use App\Models\MutasiStok;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
 use App\Services\InventoryService;
@@ -87,6 +88,27 @@ class BarangController extends Controller
         ]);
     }
 
+    private function barcode(string $id, ?string $input, bool $editing = false): string
+    {
+        $code = $input ?? $id;
+        if (!preg_match('/^[\x20-\x7E]{1,50}$/D', $code)) {
+            throw ValidationException::withMessages(['barcode' => 'Gunakan huruf Latin, angka atau simbol ASCII untuk Code 128.']);
+        }
+
+        // Kasir menerima ID dan barcode di kolom pencarian yang sama.
+        $others = DB::table('barang')->when($editing, fn ($q) => $q->where('id_barang', '<>', $id));
+        foreach (array_unique(['barcode' => $code, 'id_barang' => $id]) as $field => $value) {
+            if ((clone $others)->where(function ($q) use ($value) {
+                $q->whereRaw('LOWER(barcode) = LOWER(?)', [$value])
+                    ->orWhereRaw('LOWER(id_barang) = LOWER(?)', [$value]);
+            })->exists()) {
+                throw ValidationException::withMessages([$field => "Kode $value sudah digunakan barang lain. Gunakan kode lain."]);
+            }
+        }
+
+        return $code;
+    }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -105,10 +127,11 @@ class BarangController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
+        $validated['barcode'] = $this->barcode($validated['id_barang'], $validated['barcode'] ?? null);
         $stokGudang = (int) ($validated['stok_gudang'] ?? 0);
         $stokToko = 0;
         $totalStok = $stokGudang + $stokToko;
-        $stokMin = (int) ($validated['stok_minimum'] ?? 5);
+        $stokMin = in_array($request->user()->role, ['pemilik', 'admin'], true) ? (int) ($validated['stok_minimum'] ?? 5) : 5;
 
         DB::transaction(function () use ($validated, $stokGudang, $stokToko, $totalStok, $stokMin, $request) {
             DB::table('barang')->insert([
@@ -161,8 +184,10 @@ class BarangController extends Controller
             'is_active' => 'nullable|boolean',
         ]);
 
+        $current = DB::table('barang')->where('id_barang', $id)->firstOrFail();
+        $input = $request->has('barcode') ? ($validated['barcode'] ?? null) : $current->barcode;
         DB::table('barang')->where('id_barang', $id)->update([
-            'barcode' => $validated['barcode'] ?? null,
+            'barcode' => $this->barcode($current->id_barang, $input, true),
             'nama_barang' => $validated['nama_barang'],
             'id_kategori' => $validated['id_kategori'] ?? null,
             'merek' => $validated['merek'] ?? null,
@@ -170,8 +195,8 @@ class BarangController extends Controller
             'satuan' => $validated['satuan'] ?? 'Pcs',
             'spesifikasi' => $validated['spesifikasi'] ?? null,
             'harga_beli' => $validated['harga_beli'],
-            'harga_jual' => $validated['harga_jual'],
-            ...($request->user()->role === 'pemilik' ? ['stok_minimum' => $validated['stok_minimum'] ?? 5] : []),
+                'harga_jual' => $validated['harga_jual'],
+            ...(in_array($request->user()->role, ['pemilik', 'admin'], true) ? ['stok_minimum' => $validated['stok_minimum'] ?? 5] : []),
             'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
         ]);
 

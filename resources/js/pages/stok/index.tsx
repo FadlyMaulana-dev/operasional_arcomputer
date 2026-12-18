@@ -166,11 +166,19 @@ export default function StokIndex({
     userRole = '',
     filters = {}
 }: Props) {
-    const canRecord = userRole === 'pemilik' || userRole === 'gudang';
+    const canRecord = userRole === 'admin' || userRole === 'pemilik' || userRole === 'gudang';
+    const [currentTab, setCurrentTab] = useState<string>(filters.tab || 'semua');
+    const [branchByTab, setBranchByTab] = useState<Record<string, string>>({});
+    const branches = currentTab === 'transfer' ? tokoTransfer : daftar_toko;
+    const review = userRole === 'pemilik' && ['transfer', 'opname'].includes(currentTab);
+    const pendingBranch = currentTab === 'transfer' ? transfer_list[0]?.id_cabang_asal : opname_list[0]?.id_cabang_fisik;
+    const activeBranch = branches.find(t => t.id_toko === branchByTab[currentTab])
+        ?? branches.find(t => t.id_toko === (review ? pendingBranch : userBranch))
+        ?? branches[0];
+    const visibleBranches = activeBranch ? [activeBranch] : [];
     const criticalCount = daftar_toko.reduce((count, t) => count + stok_barang.filter(b => b.is_active &&
         Number(b.stok_per_lokasi?.[t.id_toko] ?? 0) <= Number(b.batas_minimum_cabang?.[t.id_toko] ?? b.stok_minimum ?? 5)
     ).length, 0);
-    const [currentTab, setCurrentTab] = useState<string>(filters.tab || 'semua');
     const [search, setSearch] = useState<string>(filters.search || '');
     const [selectedKategori, setSelectedKategori] = useState<string>(filters.kategori || '');
     const [selectedLokasi, setSelectedLokasi] = useState<string>(filters.lokasi || 'semua');
@@ -231,10 +239,14 @@ export default function StokIndex({
         lokasi: defaultOrigin?.nama_cabang || '',
         id_lokasi: defaultOrigin?.id_lokasi || '',
         periode: new Date().toISOString().slice(0, 7),
+        hitung_ulang: '',
         stok_fisik: 0,
         hasil_penelusuran: '',
         alasan: '',
     });
+    const [periodType, setPeriodType] = useState('month');
+    const countedStock = Number(stok_barang.find(b => b.id_barang === opnameForm.id_barang)
+        ?.persediaan_lokasi?.find(l => l.id_lokasi === opnameForm.id_lokasi)?.jumlah_stok ?? 0);
 
     // Modal Konfirmasi Koreksi Opname (Khusus Pemilik)
     const [opnameConfirmModal, setOpnameConfirmModal] = useState<OpnameItem | null>(null);
@@ -345,6 +357,7 @@ export default function StokIndex({
     const handleSaveOpname = (e: React.FormEvent) => {
         e.preventDefault();
         router.post('/stok/opname', opnameForm, {
+            onError: errors => alert(Object.values(errors).join('\n')),
             onSuccess: () => setIsOpnameModalOpen(false)
         });
     };
@@ -363,7 +376,7 @@ export default function StokIndex({
         }
         switch (status) {
             case 'Diajukan':
-                return { label: 'Diajukan (Belum Kirim)', color: 'bg-slate-100 text-slate-700 border-slate-200' };
+                return { label: 'Menunggu Keputusan', color: 'bg-amber-50 text-amber-800 border-amber-200' };
             case 'Dalam Pengiriman':
                 return { label: 'Dalam Pengiriman', color: 'bg-blue-50 text-blue-700 border-blue-200' };
             case 'Diterima Lengkap':
@@ -388,7 +401,7 @@ export default function StokIndex({
                             </div>
                             <div>
                                 <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                                    Persediaan & Stok Multi-Lokasi
+                                    {review ? 'Persetujuan persediaan' : 'Persediaan & Stok Multi-Lokasi'}
                                 </h1>
                                 <p className="text-xs text-slate-500 mt-0.5">
                                     {userBranch ? 'Persediaan ' + daftar_toko[0]?.nama_toko : 'Persediaan seluruh cabang'} · Saldo dan batas minimum per lokasi.
@@ -398,7 +411,7 @@ export default function StokIndex({
                     </div>
 
                     <div className="flex items-center gap-2">
-                        {currentTab === 'transfer' && canRecord && (
+                        {currentTab === 'transfer' && canRecord && !review && (
                             <button
                                 onClick={() => setIsTransferReqOpen(true)}
                                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-xs"
@@ -406,7 +419,7 @@ export default function StokIndex({
                                 <Repeat className="size-4" /> Permintaan Transfer
                             </button>
                         )}
-                        {currentTab === 'opname' && canRecord && (
+                        {currentTab === 'opname' && canRecord && !review && (
                             <button
                                 onClick={() => setIsOpnameModalOpen(true)}
                                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-xs"
@@ -419,6 +432,7 @@ export default function StokIndex({
 
                 {/* Tabs */}
                 <div className="flex items-center border-b border-slate-200 gap-1 overflow-x-auto bg-white px-3 rounded-xl shadow-xs">
+                    {!review && <>
                     <button
                         onClick={() => handleTabChange('semua')}
                         className={`px-4 py-3 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
@@ -453,6 +467,7 @@ export default function StokIndex({
                         </button>
                     )}
 
+                    </>}
                     {canRecord && <button
                         onClick={() => handleTabChange('transfer')}
                         className={`px-4 py-3 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
@@ -476,6 +491,26 @@ export default function StokIndex({
                     </button>}
                 </div>
 
+                {(['semua', 'kritis'].includes(currentTab) || (canRecord && ['transfer', 'opname'].includes(currentTab))) && (
+                    <label className="flex flex-col gap-2 text-xs font-semibold text-slate-700 sm:flex-row sm:items-center">
+                        {currentTab === 'transfer' ? 'Cabang asal' : 'Cabang'}
+                        <select
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-xs focus:ring-2 focus:ring-blue-500 sm:w-72"
+                            value={activeBranch?.id_toko ?? ''}
+                            disabled={branches.length < 2}
+                            onChange={(event) => {
+                                const id = event.target.value;
+                                setBranchByTab(previous => ({ ...previous, [currentTab]: id }));
+                            }}
+                        >
+                            {!activeBranch && <option value="">Tidak ada cabang tersedia</option>}
+                            {branches.map(toko => (
+                                <option key={toko.id_toko} value={toko.id_toko}>{toko.nama_toko}</option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
                 {/* TAB 1: STOK MULTI-LOKASI (TERPISAH PER CABANG) */}
                 {currentTab === 'semua' && (
                     <div className="space-y-6">
@@ -491,11 +526,11 @@ export default function StokIndex({
                                 />
                             </form>
                             <div className="text-xs text-slate-500">
-                                Saldo ditampilkan terpisah per cabang &amp; per rak penyimpanan agar mudah dibaca.
+                                Saldo cabang terpilih dirinci per rak penyimpanan.
                             </div>
                         </div>
 
-                        {daftar_toko.map((toko) => {
+                        {visibleBranches.map((toko) => {
                             const totalUnitCabang = stok_barang.reduce((sum, b) => sum + Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0), 0);
                             const jumlahKritisCabang = stok_barang.filter((b) => {
                                 const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
@@ -591,7 +626,7 @@ export default function StokIndex({
                                                                 </span>
                                                             </td>
                                                             <td className="px-5 py-3.5 text-right">
-                                                                {canRecord && <button
+                                                                {['admin', 'pemilik'].includes(userRole) && <button
                                                                     onClick={() => {
                                                                         setSelectedMinItem(b);
                                                                         setMinForm({ id_barang: b.id_barang, id_cabang: toko.id_toko, stok_minimum: minCabang });
@@ -624,7 +659,7 @@ export default function StokIndex({
                 {/* TAB 2: PERINGATAN STOK MINIMUM (TERPISAH PER CABANG) */}
                 {currentTab === 'kritis' && (
                     <div className="space-y-6">
-                        {daftar_toko.map((toko) => {
+                        {visibleBranches.map((toko) => {
                             const kritisCabang = stok_barang.filter(b => b.is_active)
                                 .map((b) => {
                                     const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
@@ -715,7 +750,7 @@ export default function StokIndex({
                 {currentTab === 'transfer' && canRecord && (
                     <div className="space-y-4">
                         <SampahSurat items={sampahSurat} role={userRole}>
-                            {tokoTransfer.map((toko) => {
+                            {visibleBranches.map((toko) => {
                                 const rows = transfer_list.filter((t) => t.id_cabang_asal
                                     ? t.id_cabang_asal === toko.id_toko
                                     : t.lokasi_asal === toko.nama_toko || t.lokasi_asal.toUpperCase().includes(toko.id_toko));
@@ -727,7 +762,7 @@ export default function StokIndex({
                                             <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">{rows.length} transfer</span>
                                         </div>
                                         {rows.length === 0 ? (
-                                            <p className="p-8 text-center text-sm text-slate-500">Belum ada transfer dari {toko.nama_toko}.</p>
+                                            <p className="p-8 text-center text-sm text-slate-500">{review ? 'Tidak ada keputusan transfer yang tertunda di ' : 'Belum ada transfer dari '}{toko.nama_toko}.</p>
                                         ) : (
                                             <div className="max-h-[32rem] overflow-auto">
                                                 <table aria-label={title} className="w-full text-xs text-left">
@@ -786,12 +821,21 @@ export default function StokIndex({
                                                                         <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
                                                                             {badge.label}
                                                                         </span>
+                                                                        {t.catatan && <p className="mt-1 max-w-xs text-xs text-slate-600">{t.catatan}</p>}
                                                                         {t.penyelesaian_selisih && (
                                                                             <div className="text-[10px] text-slate-500 mt-1 max-w-xs">{t.penyelesaian_selisih}</div>
                                                                         )}
                                                                     </td>
                                                                     <td className="px-5 py-3.5 text-right space-x-1.5">
-                                                                        {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (t.status === 'Diajukan' || (t.status === 'Dalam Pengiriman' && t.jumlah_kirim < t.jumlah_minta)) && (
+                                                                    {userRole === 'pemilik' && t.status === 'Diajukan' && (['disetujui', 'ditolak'] as const).map(keputusan =>
+                                                                        <button key={keputusan} className="rounded-lg border px-2 py-1 text-xs" onClick={() => {
+                                                                            const catatan = prompt(keputusan === 'ditolak' ? 'Alasan penolakan (wajib)' : 'Catatan persetujuan (opsional)');
+                                                                            if (catatan !== null) router.post(`/stok/transfer/${t.id_transfer}/keputusan`, { keputusan, catatan }, {
+                                                                                onError: errors => alert(Object.values(errors).join('\n')),
+                                                                            });
+                                                                        }}>{keputusan === 'ditolak' ? 'Tolak' : 'Setujui'}</button>
+                                                                    )}
+                                                                        {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (t.status === 'Disetujui' || (t.status === 'Dalam Pengiriman' && t.jumlah_kirim < t.jumlah_minta)) && (
                                                                             <button
                                                                                 onClick={() => openKirimModal(t)}
                                                                                 className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
@@ -845,7 +889,7 @@ export default function StokIndex({
                 {/* TAB 4: STOCK OPNAME & KOREKSI FISIK (TERPISAH PER CABANG) */}
                 {currentTab === 'opname' && canRecord && (
                     <div className="space-y-6">
-                        {daftar_toko.map((toko) => {
+                        {visibleBranches.map((toko) => {
                             const opnameCabang = opname_list.filter((o) => {
                                 if (o.id_cabang_fisik) return o.id_cabang_fisik === toko.id_toko;
                                 const lokLower = (o.lokasi || '').toLowerCase();
@@ -865,7 +909,7 @@ export default function StokIndex({
                                     </div>
                                     {opnameCabang.length === 0 ? (
                                         <p className="p-8 text-center text-sm text-slate-600">
-                                            Belum ada catatan stock opname di {toko.nama_toko}.
+                                            {review ? 'Tidak ada koreksi yang menunggu persetujuan di ' : 'Belum ada catatan stock opname di '}{toko.nama_toko}.
                                         </p>
                                     ) : (
                                         <div className="overflow-x-auto">
@@ -1412,8 +1456,13 @@ export default function StokIndex({
                                     </div>
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">Periode Opname</label>
-                                        <input
-                                            type="month"
+                                        <select aria-label="Jenis periode" value={periodType} onChange={e => {
+                                            setPeriodType(e.target.value);
+                                            setOpnameForm({ ...opnameForm, periode: '' });
+                                        }} className="mb-2 w-full rounded-lg border p-2 text-xs">
+                                            <option value="date">Harian</option><option value="week">Mingguan</option><option value="month">Bulanan</option>
+                                        </select>
+                                        <input type={periodType} required
                                             value={opnameForm.periode}
                                             onChange={(e) => setOpnameForm({ ...opnameForm, periode: e.target.value })}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs"
@@ -1439,7 +1488,7 @@ export default function StokIndex({
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Alasan Penghitungan / Koreksi</label>
                                     <textarea
-                                        value={opnameForm.alasan}
+                                        value={opnameForm.alasan} maxLength={255}
                                         onChange={(e) => setOpnameForm({ ...opnameForm, alasan: e.target.value })}
                                         rows={2}
                                         placeholder="Opname rutin bulanan, selisih barcode, barang rusak..."
@@ -1447,6 +1496,14 @@ export default function StokIndex({
                                         required
                                     />
                                 </div>
+                                {Number(opnameForm.stok_fisik) < countedStock && <div className="grid gap-2 rounded-xl bg-amber-50 p-3 text-sm">
+                                    <label>Hitung ulang fisik (stok sistem {countedStock})
+                                        <input className="ml-2 w-24 rounded border p-2" required type="number" min="0" value={opnameForm.hitung_ulang}
+                                            onChange={e => setOpnameForm({...opnameForm, hitung_ulang: e.target.value})} />
+                                    </label>
+                                    <textarea required maxLength={500} placeholder="Hasil penelusuran selisih" className="rounded border p-2" value={opnameForm.hasil_penelusuran}
+                                        onChange={e => setOpnameForm({...opnameForm, hasil_penelusuran: e.target.value})} />
+                                </div>}
 
                                 <div className="flex justify-end gap-2 pt-2">
                                     <button
@@ -1484,6 +1541,7 @@ export default function StokIndex({
                                 <dt>Selisih</dt><dd>{quantity(opnameConfirmModal.selisih, opnameConfirmModal.satuan, true)}</dd>
                                 <dt className="col-span-2 border-t border-slate-200 pt-2">Alasan koreksi</dt>
                                 <dd className="col-span-2 break-words whitespace-pre-wrap text-left!">{opnameConfirmModal.alasan || 'Tidak tercatat'}</dd>
+                                <dt>Penelusuran</dt><dd>{opnameConfirmModal.hasil_penelusuran || '-'}</dd>
                             </dl>
 
                             <form onSubmit={handleKonfirmasiOpname} className="space-y-4">

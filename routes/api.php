@@ -43,7 +43,7 @@ Route::post('/login', [LoginController::class, 'login']);
     // (Bisa diakses oleh penjualan, dan otomatis pemilik)
     Route::middleware('role:penjualan')->group(function () {
         Route::apiResource('pelanggan', PelangganController::class)->except(['show']);
-        Route::apiResource('penjualan', PenjualanController::class)->except(['show', 'update']);
+        Route::apiResource('penjualan', PenjualanController::class)->only(['index', 'store']);
     });
 
 // });

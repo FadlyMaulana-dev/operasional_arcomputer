@@ -92,7 +92,7 @@ export function SampahSurat({
     children: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
-    if (!['pemilik', 'gudang'].includes(role)) return <>{children}</>;
+    if (!['pemilik', 'admin', 'gudang'].includes(role)) return <>{children}</>;
     return (
         <>
             <div className="rounded-xl border border-slate-200 bg-white p-3">

@@ -1,4 +1,7 @@
+import { unduhPdf } from '@/components/dokumen-pdf';
+import { KebutuhanServis } from '@/components/kebutuhan-servis';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Wrench, ArrowLeft, Stethoscope, FileText, Cpu, Receipt, ShieldCheck,
@@ -7,6 +10,7 @@ import {
 
 interface Props {
     servis: any;
+    antreanAktif: number;
     pemeriksaans: any[];
     rekomendasisAll: any[];
     estimasis: any[];
@@ -31,6 +35,7 @@ interface Props {
 export default function ServisShow({
     userRole,
     servis,
+    antreanAktif,
     pemeriksaans = [],
     rekomendasisAll = [],
     estimasis = [],
@@ -54,6 +59,7 @@ export default function ServisShow({
 
     // 1. Pemeriksaan & Rekomendasi State
     const [pemForm, setPemForm] = useState({
+        foto: null as File | null,
         jenis_pemeriksaan: 'Pemeriksaan Awal',
         komponen: '',
         kondisi_awal: '',
@@ -69,8 +75,12 @@ export default function ServisShow({
     });
 
     // 2. Estimasi Servis State
+    const latest = estimasis[0];
+    const [savingEstimate, setSavingEstimate] = useState(false);
     const [estForm, setEstForm] = useState({
+        versi_acuan: 0,
         estimasi_waktu: '1-2 Hari Kerja',
+        target: '', jenis_pengerjaan: 'Ditinggal',
         items: [
             {
                 id_rekomendasi: '',
@@ -84,14 +94,6 @@ export default function ServisShow({
     });
 
     // 3. Kebutuhan & Pemakaian Sparepart + Tindakan + Pemeriksaan Akhir
-    const [kebForm, setKebForm] = useState({
-        id_barang: barangs[0]?.id_barang || '',
-        id_detail_estimasi: '',
-        jumlah_dibutuhkan: 1,
-        jumlah_disetujui: 1,
-        id_transfer: '',
-        id_baris_pengajuan: '',
-    });
     const [pakaiTarget, setPakaiTarget] = useState<string>('');
     const [pakaiForm, setPakaiForm] = useState({
         id_lokasi_asal: lokasiPenyimpananList[0]?.id_lokasi || '',
@@ -118,7 +120,12 @@ export default function ServisShow({
         biaya_akhir: Number(estimasis[0]?.total_estimasi || servis.biaya_jasa || 0),
     });
 
-    const approvedEst = estimasis.find((e) => e.status_estimasi === 'disetujui' || e.keputusan_pelanggan === 'setuju');
+    const approvedEst = latest?.status_estimasi === 'disetujui' ? latest : undefined;
+    const references = new Set(estForm.items.map(row => row.id_rekomendasi));
+    const sharedReference = references.size === 1 ? estForm.items[0]?.id_rekomendasi || '' : '';
+    const totalEstimate = estForm.items.reduce((sum, item) => sum + item.jumlah * item.harga_satuan, 0);
+    const editingEstimate = !tagihan && estForm.versi_acuan === Number(latest?.nomor_versi ?? 0);
+    const estimateError = (errors: Record<string, string>) => { toast.error(Object.values(errors).join(' ')); };
     const latestQcPassed = pemeriksaanAkhirs[0]?.status_kelulusan === 'lulus';
     const [tagihanForm, setTagihanForm] = useState({
         id_estimasi_disetujui: approvedEst?.id_estimasi || '',
@@ -155,7 +162,7 @@ export default function ServisShow({
         const base = serahForm.waktu_penyerahan ? new Date(serahForm.waktu_penyerahan) : new Date();
         if (isNaN(base.getTime())) return '-';
         const end = new Date(base);
-        end.setDate(end.getDate() + Number(serahForm.durasi_hari));
+        end.setDate(end.getDate() + Number(serahForm.durasi_hari) - 1);
         return end.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
     })();
 
@@ -165,13 +172,16 @@ export default function ServisShow({
                 id_rekomendasi: d.id_rekomendasi || '',
                 id_barang: d.id_barang || '',
                 jenis_biaya: d.jenis_biaya || 'jasa',
-                uraian: d.uraian || '',
+                uraian: d.jenis_biaya === 'sparepart' && d.nama_barang ? d.nama_barang : d.uraian || '',
                 jumlah: Number(d.jumlah || 1),
                 harga_satuan: Number(d.harga_satuan || 0),
             }))
             : estForm.items;
         setEstForm({
-            estimasi_waktu: est.estimasi_waktu || '1-2 Hari Kerja',
+            versi_acuan: Number(est.nomor_versi),
+            estimasi_waktu: est.estimasi_waktu?.split(/ · (?:Ditunggu|Ditinggal)/)[0] || '1-2 Hari Kerja',
+            target: est.estimasi_waktu?.match(/ · (\d{4}-\d\d-\d\d)$/)?.[1] || '',
+            jenis_pengerjaan: est.estimasi_waktu?.includes(' · Ditunggu') ? 'Ditunggu' : 'Ditinggal',
             items: mappedItems,
         });
         setTab('estimasi');
@@ -192,7 +202,7 @@ export default function ServisShow({
     const handlePemeriksaanSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         router.post(`/servis/${servis.id_servis}/pemeriksaan`, pemForm, {
-            onSuccess: () => setPemForm({ jenis_pemeriksaan: 'Pemeriksaan Lanjutan', komponen: '', kondisi_awal: '', kelengkapan: '', hasil_pemeriksaan: '', diagnosis: '' }),
+            onSuccess: () => setPemForm({ foto: null, jenis_pemeriksaan: 'Pemeriksaan Lanjutan', komponen: '', kondisi_awal: '', kelengkapan: '', hasil_pemeriksaan: '', diagnosis: '' }),
         });
     };
 
@@ -207,17 +217,25 @@ export default function ServisShow({
 
     const handleEstimasiSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        router.post(`/servis/${servis.id_servis}/estimasi`, estForm);
+        if (!editingEstimate || savingEstimate) return;
+        if (references.size > 1 && !confirm('Rujukan rekomendasi berbeda antarbaris. Tetap simpan estimasi ini?')) return;
+        setSavingEstimate(true);
+        router.post(`/servis/${servis.id_servis}/estimasi`, { ...estForm, draf: (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'draf' }, {
+            onError: estimateError,
+            onFinish: () => setSavingEstimate(false),
+            onSuccess: ({ props }) => {
+                const saved = (props.estimasis as typeof estimasis)[0];
+                setVerForm(prev => ({ ...prev, id_estimasi: saved.id_estimasi, biaya_akhir: Number(saved.total_estimasi) }));
+                setTagihanForm(prev => ({ ...prev, id_estimasi_disetujui: '' }));
+            },
+        });
     };
 
-    const handleKebutuhanSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        router.post(`/servis/${servis.id_servis}/kebutuhan-sparepart`, kebForm);
-    };
 
     const handlePakaiSubmit = (e: React.FormEvent, idKeb: string) => {
         e.preventDefault();
         router.post(`/servis/kebutuhan-sparepart/${idKeb}/pakai`, pakaiForm, {
+            onError: estimateError,
             onSuccess: () => setPakaiTarget(''),
         });
     };
@@ -281,6 +299,13 @@ export default function ServisShow({
                     <div className="text-right text-xs text-slate-500">
                         <div>No. Seri: <span className="font-mono font-semibold text-slate-800">{servis.nomor_seri || '-'}</span></div>
                         <div>Penerima: <span className="font-semibold text-slate-800">{servis.nama_teknisi_penerima || '-'}</span></div>
+                        {pemeriksaans.some(p => p.kondisi_awal && p.kelengkapan) && <button className="text-indigo-700" onClick={() => {
+                            const awal = [...pemeriksaans].reverse().find(p => p.kondisi_awal && p.kelengkapan);
+                            void unduhPdf('Bukti Penerimaan Perangkat', servis.nomor_servis, [
+                                servis.nama_cabang, servis.waktu_pendaftaran || servis.tanggal_servis, 'Nomor seri: ' + (servis.nomor_seri || '-'), servis.nama_pelanggan, [servis.jenis_perangkat, servis.merek_perangkat, servis.tipe_perangkat].join(' '),
+                                'Keluhan: ' + servis.keluhan, 'Kondisi awal: ' + (awal.kondisi_awal || '-'), 'Kelengkapan: ' + (awal.kelengkapan || '-'), 'Petugas: ' + servis.nama_teknisi_penerima,
+                            ]);
+                        }}>Bukti penerimaan PDF</button>}
                         {latestQcPassed && (
                             <div className="mt-2 flex flex-wrap justify-end gap-2">
                                 <Link
@@ -289,13 +314,13 @@ export default function ServisShow({
                                 >
                                     Cetak / Unduh Nota
                                 </Link>
-                                <button
+                                {(!tagihan || tagihan.status_tagihan === 'belum_dibayar') && <button
                                     type="button"
                                     onClick={() => router.post(`/servis/${servis.id_servis}/teruskan-kasir`)}
                                     className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                                 >
                                     {notaTerkirim ? 'Kirim Ulang ke Kasir' : 'Teruskan ke Kasir'}
-                                </button>
+                                </button>}
                             </div>
                         )}
                     </div>
@@ -382,6 +407,9 @@ export default function ServisShow({
                                         className="px-3 py-2 border border-slate-200 rounded-xl text-xs"
                                     />
                                 </div>
+                            <label className="block text-xs">Foto perangkat (JPG, PNG, WebP hingga 2 MB)
+                                <input key={pemeriksaans.length} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPemForm({...pemForm, foto: e.target.files?.[0] ?? null})} />
+                            </label>
                                 <textarea
                                     value={pemForm.hasil_pemeriksaan}
                                     onChange={(e) => setPemForm({ ...pemForm, hasil_pemeriksaan: e.target.value })}
@@ -439,6 +467,7 @@ export default function ServisShow({
                             {pemeriksaans.length === 0 && <p className="text-xs text-slate-400">Belum ada catatan pemeriksaan.</p>}
                             {pemeriksaans.map((p) => (
                                 <div key={p.id_pemeriksaan} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                                    {p.rujukan_foto && <a className="text-blue-700 text-xs" target="_blank" rel="noopener" href={`/servis/${servis.id_servis}/foto/${p.id_pemeriksaan}`}>Lihat foto</a>}
                                     <div className="flex justify-between text-xs">
                                         <span className="font-bold text-slate-900">{p.jenis_pemeriksaan} {p.komponen ? `(${p.komponen})` : ''}</span>
                                         <span className="text-slate-400">{p.nama_teknisi || '-'}</span>
@@ -491,7 +520,27 @@ export default function ServisShow({
                             <p className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
                                 Jika biaya, sparepart, atau waktu berubah, buat versi baru dan tunggu persetujuan ulang pelanggan sebelum melanjutkan pekerjaan yang terdampak.
                             </p>
-                            <form onSubmit={handleEstimasiSubmit} className="space-y-3">
+                            {!editingEstimate ? (
+                                <p className="text-sm text-slate-600">{tagihan ? 'Tagihan sudah diterbitkan. Estimasi dikunci.' : 'Pilih Buat Revisi Baru pada versi terbaru untuk menyalin rinciannya.'}</p>
+                            ) : <form onSubmit={handleEstimasiSubmit} className="space-y-3">
+                                {rekomendasisAll.length > 0 && <label className="block text-xs font-semibold">
+                                    Rekomendasi untuk semua rincian
+                                    <select className="mt-1 w-full rounded-lg border bg-white p-2 font-normal"
+                                        value={references.size > 1 ? 'mixed' : sharedReference}
+                                        onChange={event => setEstForm({...estForm, items: estForm.items.map(row => ({...row, id_rekomendasi: event.target.value}))})}>
+                                        {references.size > 1 && <option disabled value="mixed">Rujukan berbeda antarbaris</option>}
+                                        <option value="">Tanpa rekomendasi</option>
+                                        {rekomendasisAll.map(r => <option key={r.id_rekomendasi} value={r.id_rekomendasi}>{r.uraian_rekomendasi}</option>)}
+                                    </select>
+                                    {references.size > 1 && <span className="text-amber-700">Periksa rujukan tiap baris atau pilih satu rekomendasi di atas.</span>}
+                                    {sharedReference && <span className="mt-1 block font-normal text-slate-600">{rekomendasisAll.find(r => r.id_rekomendasi === sharedReference)?.uraian_rekomendasi}</span>}
+                                </label>}
+                                <p className="text-xs">Pekerjaan aktif cabang termasuk antrean saat ini <strong>{antreanAktif}</strong>. Perhatikan tingkat kerusakan, stok dan ketersediaan teknisi.</p>
+                                <div className="flex flex-wrap gap-3 text-xs">
+                                    <label>Target selesai <input type="date" className="rounded border p-2" value={estForm.target} onChange={e => setEstForm({...estForm, target:e.target.value})} /></label>
+                                    <label>Pengerjaan <select className="rounded border p-2" value={estForm.jenis_pengerjaan} onChange={e => setEstForm({...estForm, jenis_pengerjaan:e.target.value})}><option>Ditinggal</option><option>Ditunggu</option></select></label>
+                                </div>
+                                <label className="text-xs">Durasi pengerjaan</label>
                                 <input
                                     type="text"
                                     value={estForm.estimasi_waktu}
@@ -504,7 +553,7 @@ export default function ServisShow({
                                         <div className="grid grid-cols-2 gap-2">
                                             <select
                                                 value={it.jenis_biaya}
-                                                onChange={(e) => setEstForm({ ...estForm, items: estForm.items.map((row, i) => i === idx ? { ...row, jenis_biaya: e.target.value } : row) })}
+                                                onChange={(e) => setEstForm({ ...estForm, items: estForm.items.map((row, i) => i === idx ? { ...row, jenis_biaya: e.target.value, id_barang: '', uraian: '', harga_satuan: 0 } : row) })}
                                                 className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                                             >
                                                 <option value="jasa">Biaya Jasa</option>
@@ -513,6 +562,8 @@ export default function ServisShow({
                                             </select>
                                             <select
                                                 value={it.id_barang}
+                                                disabled={it.jenis_biaya !== 'sparepart'}
+                                                required={it.jenis_biaya === 'sparepart'}
                                                 onChange={(e) => {
                                                     const brg = barangs.find(b => b.id_barang === e.target.value);
                                                     setEstForm({
@@ -520,8 +571,8 @@ export default function ServisShow({
                                                         items: estForm.items.map((row, i) => i === idx ? {
                                                             ...row,
                                                             id_barang: e.target.value,
-                                                            uraian: brg ? brg.nama_barang : row.uraian,
-                                                            harga_satuan: brg ? Number(brg.harga_jual) : row.harga_satuan,
+                                                            uraian: brg?.nama_barang || '',
+                                                            harga_satuan: Number(brg?.harga_jual || 0),
                                                         } : row)
                                                     });
                                                 }}
@@ -531,13 +582,21 @@ export default function ServisShow({
                                                 {barangs.map(b => <option key={b.id_barang} value={b.id_barang}>{b.nama_barang}</option>)}
                                             </select>
                                         </div>
-                                        <div className="grid grid-cols-12 gap-2">
+                                        {it.id_barang && <div className="flex flex-wrap gap-2 text-xs">
+                                            {barangs.find(b => b.id_barang === it.id_barang)?.stok_cabang?.map((c: {nama:string; jumlah:number}) =>
+                                                <span key={c.nama} className={c.jumlah ? 'text-emerald-800' : 'text-rose-700'}>{c.nama} · {c.jumlah} unit</span>)}
+                                            {barangs.filter(b => b.id_barang === it.id_barang && Number(b.harga_jual) !== it.harga_satuan).map(b =>
+                                                <p key={b.id_barang} className="w-full font-medium text-amber-800">
+                                                    Harga jual katalog Rp {Number(b.harga_jual).toLocaleString('id-ID')} berbeda dari estimasi. Periksa sebelum menyimpan.
+                                                </p>)}
+                                        </div>}
+                                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-cols-12 gap-2">
                                             <input
                                                 type="text"
                                                 value={it.uraian}
                                                 onChange={(e) => setEstForm({ ...estForm, items: estForm.items.map((row, i) => i === idx ? { ...row, uraian: e.target.value } : row) })}
                                                 placeholder="Uraian rincian biaya"
-                                                className="col-span-6 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                                                className="col-span-full sm:col-span-6 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                                                 required
                                             />
                                             <input
@@ -545,7 +604,7 @@ export default function ServisShow({
                                                 min={1}
                                                 value={it.jumlah}
                                                 onChange={(e) => setEstForm({ ...estForm, items: estForm.items.map((row, i) => i === idx ? { ...row, jumlah: Number(e.target.value) } : row) })}
-                                                className="col-span-2 px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                                                className="sm:col-span-2 px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                                                 required
                                             />
                                             <input
@@ -553,7 +612,7 @@ export default function ServisShow({
                                                 min={0}
                                                 value={it.harga_satuan}
                                                 onChange={(e) => setEstForm({ ...estForm, items: estForm.items.map((row, i) => i === idx ? { ...row, harga_satuan: Number(e.target.value) } : row) })}
-                                                className="col-span-4 px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                                                className="sm:col-span-4 px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                                                 required
                                             />
                                         </div>
@@ -569,19 +628,21 @@ export default function ServisShow({
                                         )}
                                     </div>
                                 ))}
+                                <div aria-live="polite" className="rounded-lg bg-blue-50 p-3 text-sm font-bold text-blue-900">Total estimasi Rp {totalEstimate.toLocaleString('id-ID')}</div>
                                 <div className="flex items-center justify-between pt-2">
                                     <button
                                         type="button"
-                                        onClick={() => setEstForm({ ...estForm, items: [...estForm.items, { id_rekomendasi: '', id_barang: '', jenis_biaya: 'sparepart', uraian: '', jumlah: 1, harga_satuan: 0 }] })}
+                                        onClick={() => setEstForm({ ...estForm, items: [...estForm.items, { id_rekomendasi: sharedReference, id_barang: '', jenis_biaya: 'sparepart', uraian: '', jumlah: 1, harga_satuan: 0 }] })}
                                         className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600"
                                     >
                                         <Plus className="w-3.5 h-3.5" /> Tambah Rincian
                                     </button>
-                                    <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold">
+                                    <button disabled={savingEstimate} type="submit" name="draf" className="text-indigo-700 text-xs">Simpan Draf</button>
+                                    <button disabled={savingEstimate} type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold">
                                         Simpan Estimasi Baru
                                     </button>
                                 </div>
-                            </form>
+                            </form>}
                         </div>
 
                         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -605,21 +666,26 @@ export default function ServisShow({
                                     <ul className="text-xs space-y-1 bg-white p-2.5 rounded-lg border border-slate-200">
                                         {(e.details || []).map((d: any) => (
                                             <li key={d.id_detail_estimasi} className="flex justify-between">
-                                                <span>[{d.jenis_biaya}] {d.uraian} ({d.jumlah}x)</span>
+                                                <span>[{d.jenis_biaya}] {d.uraian} ({d.jumlah}x)
+                                                    {d.uraian_rekomendasi && <small className="block text-slate-500">Rujukan · {d.uraian_rekomendasi}</small>}
+                                                </span>
                                                 <span className="font-semibold">Rp {Number(d.subtotal).toLocaleString('id-ID')}</span>
                                             </li>
                                         ))}
                                     </ul>
                                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                                         <span className="font-bold text-sm text-slate-900">Total: Rp {Number(e.total_estimasi).toLocaleString('id-ID')}</span>
+                                        {e.id_estimasi !== latest?.id_estimasi || tagihan ? <span className="text-xs text-slate-500">Riwayat · terkunci</span> :
                                         <div className="flex flex-wrap gap-1.5">
                                             <button type="button" onClick={() => handleMuatUlangUntukRevisi(e)} className="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700">
-                                                Buat Revisi Baru
+                                                {e.status_estimasi === 'draf' ? 'Edit Draf' : 'Buat Revisi Baru'}
                                             </button>
-                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'setuju' })} className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-semibold">Setuju</button>
-                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'revisi' })} className="px-2.5 py-1 bg-amber-500 text-white rounded-lg text-xs font-semibold">Minta Revisi</button>
-                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'tolak' })} className="px-2.5 py-1 bg-rose-600 text-white rounded-lg text-xs font-semibold">Tolak</button>
-                                        </div>
+                                            {e.status_estimasi === 'diajukan' && e.keputusan_pelanggan === 'menunggu' && <>
+                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'setuju' }, { onSuccess: () => setTagihanForm(prev => ({ ...prev, id_estimasi_disetujui: e.id_estimasi })), onError: estimateError })} className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-semibold">Setuju</button>
+                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'revisi' }, { onError: estimateError })} className="px-2.5 py-1 bg-amber-500 text-white rounded-lg text-xs font-semibold">Minta Revisi</button>
+                                            <button onClick={() => router.post(`/servis/estimasi/${e.id_estimasi}/keputusan`, { keputusan_pelanggan: 'tolak' }, { onError: estimateError })} className="px-2.5 py-1 bg-rose-600 text-white rounded-lg text-xs font-semibold">Tolak</button>
+                                            </>}
+                                        </div>}
                                     </div>
                                 </div>
                             ))}
@@ -632,70 +698,25 @@ export default function ServisShow({
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                             <h3 className="font-bold text-slate-900">Kebutuhan & Pemakaian Sparepart</h3>
-                            <form onSubmit={handleKebutuhanSubmit} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <select
-                                        value={kebForm.id_barang}
-                                        onChange={(e) => setKebForm({ ...kebForm, id_barang: e.target.value })}
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                        required
-                                    >
-                                        {barangs.map(b => <option key={b.id_barang} value={b.id_barang}>{b.nama_barang} (Stok: {b.total_stok})</option>)}
-                                    </select>
-                                    <select
-                                        value={kebForm.id_detail_estimasi}
-                                        onChange={(e) => setKebForm({ ...kebForm, id_detail_estimasi: e.target.value })}
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                    >
-                                        <option value="">-- Rujuk Detail Estimasi (Opsional) --</option>
-                                        {detailEstimasisAll.map(d => <option key={d.id_detail_estimasi} value={d.id_detail_estimasi}>{d.uraian}</option>)}
-                                    </select>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={kebForm.jumlah_dibutuhkan}
-                                        onChange={(e) => setKebForm({ ...kebForm, jumlah_dibutuhkan: Number(e.target.value), jumlah_disetujui: Number(e.target.value) })}
-                                        placeholder="Jumlah dibutuhkan"
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                        required
-                                    />
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        value={kebForm.jumlah_disetujui}
-                                        onChange={(e) => setKebForm({ ...kebForm, jumlah_disetujui: Number(e.target.value) })}
-                                        placeholder="Jumlah disetujui"
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                    />
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <select
-                                        value={kebForm.id_transfer}
-                                        onChange={(e) => setKebForm({ ...kebForm, id_transfer: e.target.value })}
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                    >
-                                        <option value="">-- Rujuk Transfer (Opsional) --</option>
-                                        {transferList.map(t => <option key={t.id_transfer} value={t.id_transfer}>{t.id_transfer} ({t.status})</option>)}
-                                    </select>
-                                    <select
-                                        value={kebForm.id_baris_pengajuan}
-                                        onChange={(e) => setKebForm({ ...kebForm, id_baris_pengajuan: e.target.value })}
-                                        className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
-                                    >
-                                        <option value="">-- Rujuk Pengajuan (Opsional) --</option>
-                                        {barisPengajuanList.map(bp => <option key={bp.id_baris_pengajuan} value={bp.id_baris_pengajuan}>{bp.nomor_pengajuan} - {bp.nama_barang}</option>)}
-                                    </select>
-                                </div>
-                                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold">
-                                    Catat Kebutuhan Sparepart
-                                </button>
-                            </form>
+                            <KebutuhanServis
+                                key={latest?.id_estimasi ?? servis.id_servis}
+                                service={servis.id_servis}
+                                estimated={Boolean(latest)}
+                                pending={perluPersetujuanUlang}
+                                lines={detailEstimasisAll.filter(d => d.id_estimasi === approvedEst?.id_estimasi
+                                    && d.jenis_biaya === 'sparepart'
+                                    && !kebutuhans.some(k => k.id_detail_estimasi === d.id_detail_estimasi))}
+                                parts={barangs}
+                                orders={barisPengajuanList}
+                                transfers={transferList}
+                            />
 
                             <div className="space-y-3">
                                 {kebutuhans.map((k) => {
                                     const brgObj = barangs.find(b => b.id_barang === k.id_barang);
+                                    const remaining = Number(k.jumlah_disetujui ?? k.jumlah_dibutuhkan) - Number(k.total_dipakai);
+                                    const stock = Number(brgObj?.total_stok ?? 0);
+                                    const canUse = remaining > 0 && stock > 0 && !perluPersetujuanUlang;
                                     return (
                                         <div key={k.id_kebutuhan_sparepart} className="p-4 rounded-xl border border-slate-200 space-y-2">
                                             <div className="flex justify-between items-center">
@@ -706,6 +727,7 @@ export default function ServisShow({
                                                     </div>
                                                 </div>
                                                 <button
+                                                    disabled={!canUse}
                                                     onClick={() => {
                                                         const stocked = lokasiPenyimpananList.filter(l => Number(brgObj?.stok_per_lokasi?.[l.id_lokasi]) > 0);
                                                         const preferred = stocked.find(l => l.kode_lokasi.endsWith('-R04')) ?? stocked[0];
@@ -714,10 +736,16 @@ export default function ServisShow({
                                                     }}
                                                     className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold"
                                                 >
-                                                    Pakai Sparepart
+                                                    {remaining <= 0 ? 'Terpenuhi' : !stock ? 'Menunggu stok' : 'Pakai Sparepart'}
                                                 </button>
                                             </div>
-                                            {pakaiTarget === k.id_kebutuhan_sparepart && (
+                                            <p className="text-xs text-slate-600">
+                                                Stok lokal {stock} unit
+                                                {remaining > stock && ` · Kurang ${remaining - stock} unit`}
+                                                {k.nomor_pengajuan && ` · ${k.nomor_pengajuan} (${k.status_pengajuan})`}
+                                                {k.id_transfer && ` · ${k.id_transfer}`}
+                                            </p>
+                                            {canUse && pakaiTarget === k.id_kebutuhan_sparepart && (
                                                 <form onSubmit={(e) => handlePakaiSubmit(e, k.id_kebutuhan_sparepart)} className="p-3 bg-blue-50 rounded-xl border border-blue-200 flex flex-wrap gap-2 items-center">
                                                     <select
                                                         value={pakaiForm.id_lokasi_asal}
@@ -858,9 +886,9 @@ export default function ServisShow({
                                             <Link href={`/servis/${servis.id_servis}/nota`} className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-semibold hover:bg-emerald-100">
                                                 Nota Hasil Servis
                                             </Link>
-                                            <button type="button" onClick={() => router.post(`/servis/${servis.id_servis}/teruskan-kasir`)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700">
+                                            {!tagihan && <button type="button" onClick={() => router.post(`/servis/${servis.id_servis}/teruskan-kasir`)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700">
                                                 Teruskan ke Kasir
-                                            </button>
+                                            </button>}
                                         </div>
                                     </div>
                                 )}
@@ -905,7 +933,7 @@ export default function ServisShow({
                                         className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white"
                                     >
                                         <option value="">-- Pilih Estimasi (Opsional) --</option>
-                                        {estimasis.map(e => <option key={e.id_estimasi} value={e.id_estimasi}>Versi #{e.nomor_versi} (Rp {Number(e.total_estimasi).toLocaleString('id-ID')})</option>)}
+                                        {estimasis.slice(0,1).map(e => <option key={e.id_estimasi} value={e.id_estimasi}>Versi #{e.nomor_versi} (Rp {Number(e.total_estimasi).toLocaleString('id-ID')})</option>)}
                                     </select>
                                 </div>
                                 <input
@@ -954,7 +982,7 @@ export default function ServisShow({
                                         className="w-full px-3 py-2 border border-amber-200 rounded-xl text-xs bg-white"
                                     >
                                         <option value="">-- Estimasi Disetujui (Opsional) --</option>
-                                        {estimasis.filter(e => e.status_estimasi === 'disetujui').map(e => (
+                                        {estimasis.filter(e => e.id_estimasi === approvedEst?.id_estimasi).map(e => (
                                             <option key={e.id_estimasi} value={e.id_estimasi}>Versi #{e.nomor_versi} (Rp {Number(e.total_estimasi).toLocaleString('id-ID')})</option>
                                         ))}
                                     </select>
@@ -1015,7 +1043,19 @@ export default function ServisShow({
                                 </div>
                             )}
 
-                            {tagihan && tagihan.status_tagihan === 'belum_dibayar' && !pembayaran && (userRole !== 'pemilik' ?
+                            {tagihan?.status_tagihan === 'koreksi' && <form className="space-y-3 rounded-xl bg-amber-50 p-4 text-xs" onSubmit={e => {
+                                e.preventDefault();
+                                const data = new FormData(e.currentTarget);
+                                router.post(`/servis/${servis.id_servis}/teruskan-kasir`, data, {onError: estimateError});
+                            }}>
+                                <strong>Koreksi dari kasir</strong>
+                                <p>{riwayatVerifikasi.find(rv => rv.jenis_peristiwa === 'koreksi')?.catatan_koreksi}</p>
+                                <label className="block">Jasa (Rp) <input type="number" name="biaya_jasa" required min="0" defaultValue={tagihan.biaya_jasa} className="rounded border bg-white p-2" /></label>
+                                <label className="block">Sparepart (Rp) <input type="number" name="biaya_sparepart" required min="0" defaultValue={tagihan.biaya_sparepart} className="rounded border bg-white p-2" /></label>
+                                <textarea name="catatan" required placeholder="Penjelasan hasil koreksi" className="w-full rounded border bg-white p-2" />
+                                <button className="rounded-lg bg-indigo-700 p-2 text-white">Kirim Ulang ke Kasir</button>
+                            </form>}
+                            {tagihan && tagihan.status_tagihan === 'belum_dibayar' && !pembayaran && (!['admin', 'pemilik'].includes(userRole ?? '') ?
                                 <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Menunggu pembayaran di kasir cabang ini.</p> :
                                 <form onSubmit={handleBayarSubmit} className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 space-y-3">
                                     <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
@@ -1144,7 +1184,7 @@ export default function ServisShow({
                                         />
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">Cakupan Garansi</label>
                                         <input
@@ -1193,7 +1233,7 @@ export default function ServisShow({
                                 />
                                 <button
                                     type="submit"
-                                    disabled={!latestQcPassed || (tagihan && !['lunas', 'tidak_ada_tagihan'].includes(tagihan.status_tagihan))}
+                                    disabled={tagihan ? !latestQcPassed || !['lunas', 'tidak_ada_tagihan'].includes(tagihan.status_tagihan) : latest?.status_estimasi !== 'ditolak' || tindakans.length > 0}
                                     className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 text-white rounded-xl text-sm font-semibold"
                                 >
                                     Konfirmasi Penyerahan Unit
@@ -1208,6 +1248,12 @@ export default function ServisShow({
                                 <div><strong>Kelengkapan:</strong> {penyerahan.kelengkapan_dikembalikan || '-'}</div>
                                 <div><strong>Garansi:</strong> {penyerahan.cakupan_garansi || '-'} ({penyerahan.durasi_garansi || '-'}, s/d {penyerahan.tanggal_akhir_garansi || '-'})</div>
                                 <div className="text-xs text-indigo-700">{penyerahan.ketentuan_garansi}</div>
+                            <div>{!penyerahan.tanggal_akhir_garansi ? 'Tidak ada garansi' : penyerahan.tanggal_akhir_garansi >= localDateTimeNow().slice(0, 10) ? 'Garansi aktif' : 'Garansi berakhir'}</div>
+                            <button className="text-indigo-700" onClick={() => void unduhPdf('Bukti Penyerahan Unit', servis.nomor_servis, [
+                                servis.nama_cabang, servis.nama_pelanggan, servis.jenis_perangkat, penyerahan.waktu_penyerahan,
+                                'Penerima: ' + penyerahan.nama_penerima, 'Kelengkapan: ' + (penyerahan.kelengkapan_dikembalikan || '-'),
+                                'Garansi: ' + (penyerahan.cakupan_garansi || '-'), 'Berlaku sampai: ' + (penyerahan.tanggal_akhir_garansi || '-'), penyerahan.ketentuan_garansi || '-',
+                            ])}>Bukti penyerahan PDF</button>
                             </div>
                         )}
                     </div>

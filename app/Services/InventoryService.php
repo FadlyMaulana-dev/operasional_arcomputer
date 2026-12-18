@@ -10,6 +10,20 @@ use Illuminate\Support\Str;
 
 class InventoryService
 {
+    public static function refreshServiceNeeds(string $item, string $branch, int $stock): void
+    {
+        $pending = DB::table('kebutuhan_sparepart_servis')
+            ->where('id_barang', $item)
+            ->whereIn('id_servis', DB::table('servis')->select('id_servis')->where('id_cabang', $branch))
+            ->whereIn('status_pemenuhan', ['menunggu', 'tersedia']);
+        (clone $pending)->where('status_pemenuhan', 'menunggu')
+            ->whereBetween('jumlah_disetujui', [1, $stock])
+            ->update(['status_pemenuhan' => 'tersedia', 'updated_at' => now()]);
+        $pending->where('status_pemenuhan', 'tersedia')
+            ->where(fn ($q) => $q->where('jumlah_disetujui', '<=', 0)->orWhere('jumlah_disetujui', '>', $stock))
+            ->update(['status_pemenuhan' => 'menunggu', 'updated_at' => now()]);
+    }
+
     /**
      * Mendapatkan lokasi/cabang yang ditetapkan sebagai Gudang Pusat / Sumber.
      */
@@ -323,6 +337,9 @@ class InventoryService
                 ]);
             }
         }
+
+        // Ketersediaan mengikuti saldo cabang, termasuk setelah penerimaan parsial.
+        self::refreshServiceNeeds($idBarang, $idTokoClean, $totalCabang ?? $stokSesudah);
 
         // Sinkronisasi kolom legacy di tabel barang
         $pusat = self::getGudangPusat();

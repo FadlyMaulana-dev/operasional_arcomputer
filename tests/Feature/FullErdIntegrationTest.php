@@ -668,6 +668,7 @@ class FullErdIntegrationTest extends TestCase
         $this->post("/servis/estimasi/{$estV1->id_estimasi}/keputusan", ['keputusan_pelanggan' => 'setuju'])->assertSessionHas('success');
 
         $this->post("/servis/{$servis->id_servis}/estimasi", [
+            'versi_acuan' => 1,
             'estimasi_waktu' => '2 Hari',
             'items' => [
                 ['jenis_biaya' => 'jasa', 'uraian' => 'Ganti IC Power + Reball', 'jumlah' => 1, 'harga_satuan' => 350000],

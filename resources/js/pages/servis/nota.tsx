@@ -1,5 +1,6 @@
+import { unduhPdf } from '@/components/dokumen-pdf';
 import React, { useRef } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Printer, Download, ArrowLeft, CheckCircle2, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -25,6 +26,7 @@ export default function ServisNota({
     penyerahan,
 }: Props) {
     const notaRef = useRef<HTMLDivElement>(null);
+    const isKasir = usePage().props.auth.user.role === 'penjualan';
 
     const fmtRp = (val: number | string | null | undefined) => {
         const num = Number(val || 0);
@@ -36,35 +38,8 @@ export default function ServisNota({
     const biayaSparepart = tagihan ? Number(tagihan.biaya_sparepart || 0) : totalSparepart;
     const totalTagihan = tagihan ? Number(tagihan.total_tagihan || 0) : biayaJasa + biayaSparepart;
 
-    const handleDownloadHtml = () => {
-        if (!notaRef.current) return;
-        const htmlContent = `<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8" />
-<title>Nota Hasil Servis - ${servis.nomor_servis}</title>
-<style>
-  body { font-family: Arial, sans-serif; color: #111827; padding: 24px; max-width: 800px; margin: auto; }
-  h1, h2, h3 { margin: 0 0 8px 0; }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-  th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; font-size: 13px; }
-  th { background: #f3f4f6; }
-  .header { display: flex; justify-content: space-between; border-bottom: 2px solid #111827; padding-bottom: 12px; margin-bottom: 16px; }
-  .box { background: #f9fafb; border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; margin-bottom: 14px; }
-  .right { text-align: right; }
-</style>
-</head>
-<body>
-${notaRef.current.innerHTML}
-</body>
-</html>`;
-        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Nota-Servis-${servis.nomor_servis}.html`;
-        a.click();
-        URL.revokeObjectURL(url);
+    const downloadPdf = () => {
+        if (notaRef.current) void unduhPdf('Nota Hasil Servis', servis.nomor_servis, notaRef.current.innerText.split('\n'));
     };
 
     return (
@@ -73,13 +48,14 @@ ${notaRef.current.innerHTML}
 
             {/* Toolbar (sembunyi saat print) */}
             <div className="max-w-3xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-                <Link href={`/servis/${servis.id_servis}`}>
+                <Link href={isKasir ? '/penjualan?tab=tagihan-servis' : `/servis/${servis.id_servis}`}>
                     <Button variant="outline" className="bg-white border-slate-300 text-slate-800 hover:bg-slate-100">
-                        <ArrowLeft className="h-4 w-4 mr-1.5" /> Kembali ke Detail Servis
+                        <ArrowLeft className="h-4 w-4 mr-1.5" />
+                        {isKasir ? 'Kembali ke Tagihan Servis' : 'Kembali ke Detail Servis'}
                     </Button>
                 </Link>
-                <div className="flex gap-2">
-                    <Button onClick={handleDownloadHtml} variant="outline" className="bg-white border-indigo-300 text-indigo-700 hover:bg-indigo-50">
+                <div className="flex flex-wrap gap-2">
+                    <Button onClick={downloadPdf} variant="outline" className="bg-white border-indigo-300 text-indigo-700 hover:bg-indigo-50">
                         <Download className="h-4 w-4 mr-1.5" /> Unduh Nota
                     </Button>
                     <Button onClick={() => window.print()} className="bg-indigo-600 hover:bg-indigo-700 text-white">
@@ -90,7 +66,7 @@ ${notaRef.current.innerHTML}
 
             {/* Konten Nota */}
             <div ref={notaRef} className="max-w-3xl mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-8 space-y-6 print:border-0 print:shadow-none print:p-0">
-                <div className="header flex justify-between items-start border-b-2 border-slate-900 pb-4">
+                <div className="header flex flex-wrap gap-3 justify-between items-start border-b-2 border-slate-900 pb-4">
                     <div>
                         <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                             <Wrench className="h-5 w-5 text-indigo-600 print:hidden" /> AR COMPUTER
@@ -129,57 +105,61 @@ ${notaRef.current.innerHTML}
                 {/* Tindakan Perbaikan */}
                 <div>
                     <h3 className="text-sm font-bold text-slate-900 mb-2">Tindakan Perbaikan</h3>
-                    <table className="w-full text-xs border border-slate-200">
-                        <thead className="bg-slate-100">
-                            <tr>
-                                <th className="p-2 border border-slate-200 text-left">Jenis</th>
-                                <th className="p-2 border border-slate-200 text-left">Uraian Tindakan</th>
-                                <th className="p-2 border border-slate-200 text-left">Hasil</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tindakans.length === 0 ? (
-                                <tr><td colSpan={3} className="p-2 text-slate-500 text-center">Belum ada catatan tindakan.</td></tr>
-                            ) : (
-                                tindakans.map((t) => (
-                                    <tr key={t.id_tindakan}>
-                                        <td className="p-2 border border-slate-200 font-medium">{t.jenis_tindakan}</td>
-                                        <td className="p-2 border border-slate-200">{t.uraian_tindakan}</td>
-                                        <td className="p-2 border border-slate-200">{t.hasil_tindakan}</td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                    <div className="overflow-x-auto print:overflow-visible">
+                        <table className="w-full text-xs border border-slate-200">
+                            <thead className="bg-slate-100">
+                                <tr>
+                                    <th className="p-2 border border-slate-200 text-left">Jenis</th>
+                                    <th className="p-2 border border-slate-200 text-left">Uraian Tindakan</th>
+                                    <th className="p-2 border border-slate-200 text-left">Hasil</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {tindakans.length === 0 ? (
+                                    <tr><td colSpan={3} className="p-2 text-slate-500 text-center">Belum ada catatan tindakan.</td></tr>
+                                ) : (
+                                    tindakans.map((t) => (
+                                        <tr key={t.id_tindakan}>
+                                            <td className="p-2 border border-slate-200 font-medium">{t.jenis_tindakan}</td>
+                                            <td className="p-2 border border-slate-200">{t.uraian_tindakan}</td>
+                                            <td className="p-2 border border-slate-200">{t.hasil_tindakan}</td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {/* Sparepart Terpakai */}
                 <div>
                     <h3 className="text-sm font-bold text-slate-900 mb-2">Pemakaian Sparepart</h3>
-                    <table className="w-full text-xs border border-slate-200">
-                        <thead className="bg-slate-100">
-                            <tr>
-                                <th className="p-2 border border-slate-200 text-left">Nama Sparepart</th>
-                                <th className="p-2 border border-slate-200 text-right">Qty</th>
-                                <th className="p-2 border border-slate-200 text-right">Harga Satuan</th>
-                                <th className="p-2 border border-slate-200 text-right">Subtotal</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {spareparts.length === 0 ? (
-                                <tr><td colSpan={4} className="p-2 text-slate-500 text-center">Tidak ada pemakaian sparepart.</td></tr>
-                            ) : (
-                                spareparts.map((sp, i) => (
-                                    <tr key={i}>
-                                        <td className="p-2 border border-slate-200">{sp.nama_barang}</td>
-                                        <td className="p-2 border border-slate-200 text-right">{sp.jumlah_dipakai} {sp.satuan}</td>
-                                        <td className="p-2 border border-slate-200 text-right">{fmtRp(sp.harga_jual)}</td>
-                                        <td className="p-2 border border-slate-200 text-right font-medium">{fmtRp(Number(sp.harga_jual) * Number(sp.jumlah_dipakai))}</td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                    <div className="overflow-x-auto print:overflow-visible">
+                        <table className="w-full text-xs border border-slate-200">
+                            <thead className="bg-slate-100">
+                                <tr>
+                                    <th className="p-2 border border-slate-200 text-left">Nama Sparepart</th>
+                                    <th className="p-2 border border-slate-200 text-right">Qty</th>
+                                    <th className="p-2 border border-slate-200 text-right">Harga Satuan</th>
+                                    <th className="p-2 border border-slate-200 text-right">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {spareparts.length === 0 ? (
+                                    <tr><td colSpan={4} className="p-2 text-slate-500 text-center">Tidak ada pemakaian sparepart.</td></tr>
+                                ) : (
+                                    spareparts.map((sp, i) => (
+                                        <tr key={i}>
+                                            <td className="p-2 border border-slate-200">{sp.nama_barang}</td>
+                                            <td className="p-2 border border-slate-200 text-right">{sp.jumlah_dipakai} {sp.satuan}</td>
+                                            <td className="p-2 border border-slate-200 text-right">{fmtRp(sp.harga_jual)}</td>
+                                            <td className="p-2 border border-slate-200 text-right font-medium">{fmtRp(Number(sp.harga_jual) * Number(sp.jumlah_dipakai))}</td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {/* Hasil Pemeriksaan Akhir */}
@@ -213,7 +193,7 @@ ${notaRef.current.innerHTML}
                             </div>
                         )}
                     </div>
-                    <div className="min-w-[260px] space-y-1.5 text-sm">
+                    <div className="sm:min-w-[260px] space-y-1.5 text-sm">
                         <div className="flex justify-between">
                             <span className="text-slate-600">Biaya Jasa Servis:</span>
                             <span className="font-medium">{fmtRp(biayaJasa)}</span>

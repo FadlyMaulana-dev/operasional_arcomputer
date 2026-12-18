@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\KeputusanPemilik;
+
 use App\Models\SuratJalan;
 use App\Services\InventoryService;
 use Carbon\Carbon;
@@ -21,6 +23,7 @@ class StokBarangController extends Controller
         $branch = $request->user()->id_cabang;
         $lokasiFilter = $branch ?? $request->query('lokasi');
         $tab = $request->query('tab', 'semua');
+        $review = $request->user()->role === 'pemilik' && in_array($tab, ['transfer', 'opname'], true);
         $subfilter = $request->query('filter');
         if (!SuratJalan::diizinkan() && !in_array($tab, ['semua', 'kritis'], true)) {
             $tab = 'semua';
@@ -147,7 +150,10 @@ class StokBarangController extends Controller
                 'lt.nama_lokasi as nama_lokasi_tujuan_fisik'
             );
 
-        if ($subfilter === 'pengiriman') {
+        if ($review) {
+            $transferQuery->where(fn ($q) => $q->where('t.status', 'Diajukan')
+                ->orWhere('t.status_selisih', 'menunggu_penyelesaian'));
+        } elseif ($subfilter === 'pengiriman') {
             $transferQuery->where('t.status', 'Dalam Pengiriman');
         } elseif ($subfilter === 'selisih') {
             $transferQuery->where(function ($q) {
@@ -157,10 +163,10 @@ class StokBarangController extends Controller
             });
         }
 
-        $transfer_list = $transferQuery->orderBy('t.created_at', 'desc')->limit(150)->get();
+        $transfer_list = $transferQuery->orderBy('t.created_at', 'desc')->when(!$review, fn ($q) => $q->limit(150))->get();
 
         foreach ($transfer_list as $transfer) {
-            if (!in_array($transfer->status, ['Diajukan', 'Dalam Pengiriman'], true)) {
+            if (!in_array($transfer->status, ['Diajukan', 'Disetujui', 'Dalam Pengiriman'], true)) {
                 continue;
             }
             [$asal, $tujuan] = $this->cabangPengiriman($transfer, $tokoTransfer);
@@ -192,7 +198,8 @@ class StokBarangController extends Controller
                 'kp.waktu_penerapan'
             )
             ->orderBy('so.tanggal_opname', 'desc')
-            ->limit(100)
+            ->when($review, fn ($q) => $q->where('so.status', 'Menunggu Konfirmasi')
+                ->whereColumn('so.stok_fisik', '<>', 'so.stok_sistem'), fn ($q) => $q->limit(100))
             ->get()
             ->each(function ($row) {
                 $row->status_tampilan = $this->statusOpname($row, $row->status_koreksi);
@@ -209,7 +216,7 @@ class StokBarangController extends Controller
             'daftar_lokasi_penyimpanan' => $daftarLokasiPenyimpanan->when($branch, fn ($rows) => $rows->where('id_cabang', $branch))->values(),
             'transfer_list' => SuratJalan::diizinkan() ? $transfer_list : [],
             'distribusiKey' => (string) Str::uuid(),
-            'distribusiList' => in_array($request->user()?->role, ['pemilik', 'gudang'], true)
+            'distribusiList' => in_array($request->user()?->role, ['pemilik', 'admin', 'gudang'], true)
                 ? DB::table('mutasi_stok as m')
                     ->join('barang as b', 'b.id_barang', 'm.id_barang')
                     ->where('m.jenis_mutasi', 'Distribusi Keluar')
@@ -299,7 +306,7 @@ class StokBarangController extends Controller
 
     public function distribusi(Request $request)
     {
-        abort_unless(in_array($request->user()?->role, ['pemilik', 'gudang'], true), 403);
+        abort_unless(in_array($request->user()?->role, ['pemilik', 'admin', 'gudang'], true), 403);
         $data = $request->validate([
             'key' => 'required|uuid',
             'id_barang' => 'required|string|exists:barang,id_barang',
@@ -340,6 +347,34 @@ class StokBarangController extends Controller
         }, 3);
 
         return back()->with('success', 'Distribusi internal berhasil dicatat.');
+    }
+
+    public function keputusanTransfer(Request $request, string $transfer)
+    {
+        abort_unless($request->user()->role === 'pemilik', 403);
+        $data = $request->validate([
+            'keputusan' => 'required|in:disetujui,ditolak',
+            'catatan' => 'nullable|required_if:keputusan,ditolak|string|max:255',
+        ]);
+        DB::transaction(function () use ($transfer, $data, $request) {
+            $row = DB::table('transfer_barang')->where('id_transfer', $transfer)->lockForUpdate()->firstOrFail();
+            $approve = $data['keputusan'] === 'disetujui';
+            if ($row->status !== 'Diajukan' || $row->jumlah_kirim > 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['transfer' => 'Transfer ini sudah diputuskan.']);
+            }
+            if ($approve && InventoryService::getStokLokasi($row->id_barang, $row->id_cabang_asal, lock: true) < $row->jumlah_minta) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['transfer' => 'Stok cabang asal tidak cukup untuk persetujuan.']);
+            }
+            $status = $approve ? 'Disetujui' : 'Ditolak';
+            KeputusanPemilik::catat('transfer', $transfer, $data['keputusan'], $data['catatan'] ?? null);
+            DB::table('transfer_barang')->where('id_transfer', $transfer)->update([
+                'status' => $status,
+                'jumlah_disetujui' => $approve ? $row->jumlah_minta : 0,
+                'catatan' => trim($row->catatan."\n[$status oleh ".$request->user()->username.' '.now().'] '.($data['catatan'] ?? '')),
+                'updated_at' => now(),
+            ]);
+        });
+        return back()->with('success', 'Keputusan transfer tersimpan.');
     }
 
     public function transferRequest(Request $request)
@@ -390,7 +425,7 @@ class StokBarangController extends Controller
             'id_lokasi_tujuan' => $idLokTujuan,
             'alasan' => $validated['catatan'] ?? null,
             'jumlah_minta' => $validated['jumlah_minta'],
-            'jumlah_disetujui' => $validated['jumlah_minta'],
+            'jumlah_disetujui' => 0,
             'jumlah_kirim' => 0,
             'jumlah_terima' => 0,
             'jumlah_terima_layak' => 0,
@@ -408,7 +443,7 @@ class StokBarangController extends Controller
 
         $request->attributes->set('transfer_baru', $idTransfer);
 
-        return redirect()->back()->with('success', "Permintaan transfer {$idTransfer} berhasil dibuat. Menunggu konfirmasi pengiriman.");
+        return redirect()->back()->with('success', "Permintaan transfer {$idTransfer} berhasil dibuat. Menunggu keputusan pemilik.");
     }
 
     private function cabangPengiriman(object $transfer, \Illuminate\Support\Collection $toko): array
@@ -449,9 +484,9 @@ class StokBarangController extends Controller
                 $sebelumnya = (int) $transfer->jumlah_kirim;
                 $jumlahKirim = (int) $validated['jumlah_kirim'];
                 $total = $sebelumnya + $jumlahKirim;
-                if (!in_array($transfer->status, ['Diajukan', 'Dalam Pengiriman'], true)
+                if (!in_array($transfer->status, ['Disetujui', 'Dalam Pengiriman'], true)
                     || $sebelumnya !== (int) ($validated['terkirim_sebelumnya'] ?? 0)
-                    || $total > $transfer->jumlah_minta) {
+                    || $total > min($transfer->jumlah_minta, $transfer->jumlah_disetujui ?? $transfer->jumlah_minta)) {
                     throw new Exception('Jumlah atau status pengiriman berubah. Muat ulang detail transfer.');
                 }
 
@@ -601,13 +636,6 @@ class StokBarangController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                // Perbarui status kebutuhan sparepart servis jika transfer ini terkait kebutuhan sparepart
-                if (!$hasSelisih) {
-                    DB::table('kebutuhan_sparepart_servis')
-                        ->where('id_transfer', $transfer->id_transfer)
-                        ->update(['status_pemenuhan' => 'tersedia', 'updated_at' => now()]);
-                }
-
                 // Cek pengajuan kebutuhan
                 $pengajuan = DB::table('pengajuan_kebutuhan')
                     ->where('id_transfer', $transfer->id_transfer)
@@ -615,7 +643,7 @@ class StokBarangController extends Controller
                     ->first();
 
                 if ($pengajuan && !$hasSelisih) {
-                    $poSelesai = true;
+                    $poSelesai = !$pengajuan->jumlah_pembelian;
                     if ($pengajuan->id_pembelian) {
                         $po = DB::table('pembelian')->where('id_pembelian', $pengajuan->id_pembelian)->first();
                         $poSelesai = $po && in_array($po->status, ['diterima']);
@@ -658,16 +686,22 @@ class StokBarangController extends Controller
 
         $catatanPenyelesaian = "Tindak lanjut selisih: {$validated['tindakan_penyelesaian']}. Alasan: {$validated['alasan']}.";
 
-        DB::table('transfer_barang')->where('id_transfer', $idTransfer)->update([
-            'status' => 'Selesai',
-            'status_selisih' => 'selesai',
-            'penyelesaian_selisih' => $catatanPenyelesaian,
-            'catatan_keputusan' => $validated['alasan'],
-            'diselesaikan_oleh' => $user->username ?? 'Pemilik Toko',
-            'id_pemutus_selisih' => $user->id_pengguna ?? null,
-            'tanggal_selesai_selisih' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($idTransfer, $validated, $catatanPenyelesaian, $user) {
+            $changed = DB::table('transfer_barang')->where('id_transfer', $idTransfer)->where('status_selisih', 'menunggu_penyelesaian')->update([
+                'status' => 'Selesai',
+                'status_selisih' => 'selesai',
+                'penyelesaian_selisih' => $catatanPenyelesaian,
+                'catatan_keputusan' => $validated['alasan'],
+                'diselesaikan_oleh' => $user->username ?? 'Pemilik Toko',
+                'id_pemutus_selisih' => $user->id_pengguna ?? null,
+                'tanggal_selesai_selisih' => now(),
+                'updated_at' => now(),
+            ]);
+            if (!$changed) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'Selisih sudah diselesaikan.']);
+            }
+            KeputusanPemilik::catat('selisih', $idTransfer, 'selesai', $catatanPenyelesaian);
+        });
 
         return redirect()->back()->with('success', "Selisih transfer {$idTransfer} telah diselesaikan oleh Pemilik dan dinyatakan Selesai.");
     }
@@ -695,13 +729,14 @@ class StokBarangController extends Controller
 
     public function simpanOpname(Request $request)
     {
-        abort_unless(in_array($request->user()?->role, ['pemilik', 'gudang'], true), 403);
+        abort_unless(in_array($request->user()?->role, ['pemilik', 'admin', 'gudang'], true), 403);
 
         $validated = $request->validate([
             'id_barang' => 'required|string|exists:barang,id_barang',
             'lokasi' => 'required|string',
             'id_lokasi' => 'nullable|string|exists:lokasi_penyimpanan,id_lokasi',
-            'periode' => 'nullable|string|max:30',
+            'periode' => ['required', 'regex:/^\d{4}-(?:(?:0[1-9]|1[0-2])(?:-\d{2})?|W(?:0[1-9]|[1-4]\d|5[0-3]))$/'],
+            'hitung_ulang' => 'nullable|integer|min:0',
             'stok_fisik' => 'required|integer|min:0',
             'hasil_penelusuran' => 'nullable|string|max:500',
             'alasan' => 'required|string|max:255',
@@ -723,6 +758,13 @@ class StokBarangController extends Controller
 
         $stokFisik = (int) $validated['stok_fisik'];
         $selisih = $stokFisik - $stokSistem;
+        if ($selisih < 0) {
+            $request->validate(['hitung_ulang' => 'required|integer|same:stok_fisik', 'hasil_penelusuran' => 'required|string|max:500'], [
+                'hitung_ulang.same' => 'Hitungan berbeda. Periksa kembali jumlah fisik.',
+                'hitung_ulang.required' => 'Hitung ulang stok yang kurang.',
+                'hasil_penelusuran.required' => 'Catat hasil penelusuran kekurangan.',
+            ]);
+        }
 
         $idOpname = substr('OPN-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30);
         $userId = Auth::user()?->id_pengguna;
@@ -800,6 +842,7 @@ class StokBarangController extends Controller
                 }
 
                 if ($validated['keputusan'] === 'tolak') {
+                    KeputusanPemilik::catat('opname', $idOpname, 'ditolak', $validated['catatan'] ?? null);
                     DB::table('stock_opname')->where('id_opname', $idOpname)->update([
                         'status' => 'Ditolak',
                         'dikonfirmasi_oleh' => $user->username ?? 'Pemilik Toko',
@@ -901,6 +944,7 @@ class StokBarangController extends Controller
                     );
                 }
 
+                KeputusanPemilik::catat('opname', $idOpname, 'disetujui', $validated['catatan'] ?? null);
                 DB::table('stock_opname')->where('id_opname', $opname->id_opname)->update([
                     'status' => 'Disesuaikan',
                     'dikonfirmasi_oleh' => $user->username ?? 'Pemilik Toko',

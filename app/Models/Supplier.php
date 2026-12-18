@@ -13,7 +13,7 @@ class Supplier extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'id_supplier', 'nama_supplier', 'is_active', 'alamat', 'no_hp'
+        'id_supplier', 'nama_supplier', 'is_active', 'alamat', 'no_hp', 'email'
     ];
 
     protected $casts = [

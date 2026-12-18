@@ -180,7 +180,21 @@ class LaporanController extends Controller
             'total_terbayar' => (float) $rows->sum('nominal_pembayaran'),
         ];
 
+        $qc = DB::table('pemeriksaan_akhir_servis')->select('id_servis')
+            ->selectRaw('MAX(waktu_pemeriksaan) as selesai')->groupBy('id_servis');
+        $analisis = DB::table('servis as s')->joinSub($qc, 'q', 'q.id_servis', '=', 's.id_servis')
+            ->join('pemeriksaan_akhir_servis as a', function ($join) {
+                $join->on('a.id_servis', '=', 's.id_servis')->on('a.waktu_pemeriksaan', '=', 'q.selesai');
+            })->where('a.status_kelulusan', 'lulus')
+            ->join('tindakan_perbaikan as t', 't.id_servis', '=', 's.id_servis')
+            ->when($mulai, fn ($q) => $q->whereDate('q.selesai', '>=', $mulai))
+            ->when($selesai, fn ($q) => $q->whereDate('q.selesai', '<=', $selesai))
+            ->when($cabang && $cabang !== 'semua', fn ($q) => $q->where('s.id_cabang', $cabang))
+            ->selectRaw('LOWER(TRIM(t.jenis_tindakan)) as jenis, COUNT(DISTINCT s.id_servis) as jumlah')
+            ->groupByRaw('LOWER(TRIM(t.jenis_tindakan))')->orderByDesc('jumlah')->get();
+
         return Inertia::render('laporan/servis', [
+            'analisis' => $analisis,
             'rows' => $rows,
             'summary' => $summary,
             'cabangList' => $cabangList,

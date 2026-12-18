@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kategori;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -42,15 +43,28 @@ class KategoriController extends Controller
         ]);
     }
 
+    private function validateKategori(Request $request, ?Kategori $kategori = null): array
+    {
+        $nama = Rule::unique('kategori', 'nama_kategori');
+        if ($kategori) {
+            $nama->ignore($kategori);
+        }
+
+        return $request->validate([
+            'id_kategori' => $kategori ? 'exclude' : 'nullable|string|max:25|unique:kategori,id_kategori',
+            'nama_kategori' => ['required', 'string', 'max:50', $nama],
+            'deskripsi' => 'nullable|string|max:255',
+        ], [
+            'id_kategori.unique' => 'ID kategori sudah digunakan. Masukkan ID lain.',
+            'nama_kategori.unique' => 'Nama kategori sudah ada. Gunakan nama lain.',
+            'nama_kategori.required' => 'Nama kategori wajib diisi.',
+        ]);
+    }
+
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'id_kategori' => 'nullable|string|max:25|unique:kategori,id_kategori',
-            'nama_kategori' => 'required|string|max:50',
-            'deskripsi' => 'nullable|string|max:255',
-        ]);
-
-        $id = $validated['id_kategori'];
+        $validated = $this->validateKategori($request);
+        $id = $validated['id_kategori'] ?? null;
         if (!$id) {
             $last = DB::table('kategori')->where('id_kategori', 'like', 'KAT-%')->orderBy('id_kategori', 'desc')->first();
             if ($last) {
@@ -72,10 +86,7 @@ class KategoriController extends Controller
 
     public function update(Request $request, $id)
     {
-        $validated = $request->validate([
-            'nama_kategori' => 'required|string|max:50',
-            'deskripsi' => 'nullable|string|max:255',
-        ]);
+        $validated = $this->validateKategori($request, Kategori::findOrFail($id));
 
         DB::table('kategori')->where('id_kategori', $id)->update([
             'nama_kategori' => $validated['nama_kategori'],

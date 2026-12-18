@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480">
+  <title>AR Computer</title>
+  <defs>
+    <linearGradient id="ring" x2="0" y2="1">
+      <stop stop-color="#8c292a"/><stop offset=".6" stop-color="#d32429"/>
+    </linearGradient>
+    <linearGradient id="silver" x2=".74" y2=".68">
+      <stop stop-color="#47494a"/><stop offset=".32" stop-color="#fff"/>
+      <stop offset=".58" stop-color="#8b9398"/><stop offset=".76" stop-color="#fff"/>
+      <stop offset="1" stop-color="#65696c"/>
+    </linearGradient>
+    <linearGradient id="red" x1=".36" y1="0" x2=".7" y2="1">
+      <stop stop-color="#420c0f"/><stop offset=".18" stop-color="#c7272c"/>
+      <stop offset=".57" stop-color="#ff393d"/><stop offset="1" stop-color="#a2191e"/>
+    </linearGradient>
+  </defs>
+  <circle cx="240" cy="240" r="230" fill="black" stroke="url(#ring)" stroke-width="8"/>
+  <g stroke="#aaa" stroke-width="1.5" stroke-linejoin="round" fill="url(#silver)">
+    <path d="M103 313 178 207Q194 187 215 199Q250 144 293 126Q207 189 198 304Q194 277 201 234L146 313Z"/>
+    <path d="M278 194Q317 193 341 199V228H367Q372 266 337 272L370 310H322L273 250H315C336 250 337 225 315 225H261Z"/>
+    <path fill="url(#red)" stroke="#b85758" d="M211 318C195 221 292 97 354 114Q387 124 386 192C382 88 294 133 245 239L299 310H253L235 282Q232 303 236 318ZM226 348H288Q251 371 226 348Z"/>
+    <path fill="url(#red)" stroke="#8f3536" d="M346 204h20v20h-20zM358 187h13v13h-13zM371 205h13v13h-13zM376 192h9v9h-9z"/>
+  </g>
+  <text x="93" y="343" textLength="280" lengthAdjust="spacingAndGlyphs" font-family="Arial,sans-serif" font-size="28" font-weight="900" fill="url(#silver)" stroke="#999" stroke-width=".6">COMPUTER</text>
+</svg>

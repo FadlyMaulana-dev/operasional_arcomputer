@@ -9,6 +9,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 function getRoleBadgeStyle(role: string) {
     switch (role?.toLowerCase()) {
+        case 'admin':
+            return { label: 'Admin', color: 'bg-sky-50 text-sky-700 border-sky-200' };
         case 'pemilik':
             return { label: 'Pemilik Toko', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
         case 'gudang':
@@ -33,9 +35,9 @@ export function AppSidebarHeader({
     const roleBadge = getRoleBadgeStyle(user.role as string);
 
     return (
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-6 bg-white text-slate-900">
+        <header className="sticky top-0 z-30 flex h-16 md:static md:z-auto shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-6 bg-white text-slate-900">
             <div className="flex min-w-0 items-center gap-3">
-                <SidebarTrigger className="-ml-2 text-slate-500 hover:text-slate-700" />
+                <SidebarTrigger aria-label="Buka atau tutup menu" className="-ml-2 size-11 md:size-7 text-slate-500 hover:text-slate-700" />
                 <div className="hidden min-w-0 md:block">
                     <Breadcrumbs breadcrumbs={breadcrumbs} />
                 </div>
@@ -47,7 +49,7 @@ export function AppSidebarHeader({
 
                 {/* User Dropdown */}
                 <DropdownMenu>
-                    <DropdownMenuTrigger aria-label={`Menu akun ${user.username}`} className="flex items-center gap-3 p-1.5 pr-3 rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-colors focus:outline-none">
+                    <DropdownMenuTrigger aria-label={`Menu akun ${user.username}`} className="flex items-center gap-1 sm:gap-3 p-1.5 sm:pr-3 rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-colors focus:outline-none">
                         <Avatar className="h-8 w-8">
                             <AvatarFallback className="bg-slate-200 text-slate-700 font-bold">
                                 {user.username?.substring(0, 1).toUpperCase()}

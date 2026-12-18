@@ -16,19 +16,34 @@ class AksesCabang
             return $next($request);
         }
 
+        if ($user->role === 'admin') {
+            abort_unless($request->routeIs(
+                'dashboard', 'notifikasi.*', 'barang.*', 'kategori.*', 'supplier.*', 'lokasi.*',
+                'pelanggan.*', 'pengguna.*', 'laporan.*', 'mutasistok.*', 'servis.*', 'penjualan.*',
+                'stok.index', 'stok.antarcabang', 'stok.minimum', 'stok.distribusi', 'stok.opname.simpan',
+                'stok.transfer.request', 'stok.transfer.kirim', 'stok.transfer.terima',
+                'pengadaan.index', 'pengadaan.pengajuan.store', 'pengadaan.pengajuan.revisi',
+                'pengadaan.riwayat', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pengadaan.penerimaan.store',
+                'pembelian.index', 'pembelian.store', 'surat-jalan.supplier', 'surat-jalan.unduh',
+                'surat-jalan.sampah', 'surat-jalan.pulihkan'
+            ), 403);
+
+            return $next($request);
+        }
+
         $id = $user->id_cabang;
         $toko = DB::table('toko')->where('id_toko', $id)->where('is_active', 1)->first();
         abort_unless($toko && $id, 403, 'Hubungi Pemilik untuk menetapkan cabang aktif.');
 
         $name = $request->route()->getName();
-        $shared = ['dashboard', 'notifikasi.*', 'stok.index', 'pengadaan.index', 'pembelian.index', 'pengadaan.pengajuan.store'];
+        $shared = ['dashboard', 'notifikasi.*', 'stok.index', 'stok.antarcabang', 'pengadaan.index', 'pembelian.index', 'pengadaan.pengajuan.store', 'pengadaan.pengajuan.revisi', 'pengadaan.riwayat'];
         $allowed = match ($user->role) {
             'gudang' => ['barang.*', 'kategori.*', 'supplier.*', 'lokasi.index', 'lokasi.penyimpanan.*',
-                'stok.minimum', 'stok.distribusi', 'stok.transfer.request', 'stok.transfer.kirim', 'stok.transfer.terima',
-                'stok.opname.simpan', 'mutasistok.*', 'pengadaan.po.store', 'pembelian.store', 'pengadaan.penerimaan.store',
+                'stok.distribusi', 'stok.transfer.request', 'stok.transfer.kirim', 'stok.transfer.terima',
+                'stok.opname.simpan', 'mutasistok.*', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pembelian.store', 'pengadaan.penerimaan.store',
                 'surat-jalan.supplier', 'surat-jalan.unduh', 'surat-jalan.sampah', 'surat-jalan.pulihkan',
-                ...($toko->is_pusat ? ['pengadaan.pengajuan.periksa'] : [])],
-            'penjualan' => ['penjualan.*', 'pelanggan.*', 'servis.nota', 'servis.tagihan.store', 'servis.tagihan.bayar'],
+            ],
+            'penjualan' => ['penjualan.*', 'pelanggan.*', 'servis.nota', 'servis.verifikasi.store', 'servis.tagihan.store', 'servis.tagihan.bayar'],
             'service', 'servise' => ['servis.*', 'pelanggan.*'],
             default => abort(403),
         };

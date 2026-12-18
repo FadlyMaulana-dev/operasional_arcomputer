@@ -1,331 +1,212 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import {
+    ArrowRight,
+    ChartColumn,
+    Package,
+    ReceiptText,
+    ShieldCheck,
+    Users,
+    Wrench,
+} from 'lucide-react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { dashboard, login } from '@/routes';
-import { ArrowRight, Box, Package, Users, Wrench, BarChart3, ShieldCheck, Zap } from 'lucide-react';
+
+const features = [
+    {
+        icon: Package,
+        title: 'Persediaan',
+        text: 'Cek stok tiap cabang, batas minimum, dan transfer barang.',
+        color: 'bg-blue-100 text-blue-700',
+    },
+    {
+        icon: ReceiptText,
+        title: 'Kasir & penjualan',
+        text: 'Catat penjualan dan terima pembayaran tagihan servis.',
+        color: 'bg-emerald-100 text-emerald-700',
+    },
+    {
+        icon: Wrench,
+        title: 'Servis',
+        text: 'Ikuti proses perbaikan dari antrean sampai perangkat diserahkan.',
+        color: 'bg-orange-100 text-orange-700',
+    },
+    {
+        icon: Users,
+        title: 'Pelanggan',
+        text: 'Temukan kontak, perangkat, dan riwayat transaksi pelanggan.',
+        color: 'bg-violet-100 text-violet-700',
+    },
+    {
+        icon: ChartColumn,
+        title: 'Laporan',
+        text: 'Tinjau penjualan, pembelian, servis, dan nilai persediaan.',
+        color: 'bg-cyan-100 text-cyan-700',
+    },
+    {
+        icon: ShieldCheck,
+        title: 'Hak akses',
+        text: 'Setiap anggota tim melihat menu sesuai peran dan cabangnya.',
+        color: 'bg-rose-100 text-rose-700',
+    },
+];
 
 export default function Welcome() {
     const { auth } = usePage().props;
+    const destination = auth.user ? dashboard() : login();
 
-    const features = [
-        {
-            icon: <Package size={20} />,
-            iconColor: '#6366f1',
-            iconBg: 'rgba(99,102,241,0.15)',
-            title: 'Manajemen Inventori',
-            desc: 'Pantau stok real-time di semua lokasi, notifikasi barang menipis, dan kelola transfer antar gudang.',
-        },
-        {
-            icon: <BarChart3 size={20} />,
-            iconColor: '#3b82f6',
-            iconBg: 'rgba(59,130,246,0.15)',
-            title: 'Kasir & Penjualan',
-            desc: 'Proses transaksi cepat, riwayat penjualan lengkap, dan laporan pendapatan harian.',
-        },
-        {
-            icon: <Wrench size={20} />,
-            iconColor: '#14b8a6',
-            iconBg: 'rgba(20,184,166,0.15)',
-            title: 'Manajemen Servis',
-            desc: 'Lacak status perbaikan, assign teknisi, dan kirim notifikasi otomatis ke pelanggan.',
-        },
-        {
-            icon: <Users size={20} />,
-            iconColor: '#f59e0b',
-            iconBg: 'rgba(245,158,11,0.15)',
-            title: 'Data Pelanggan',
-            desc: 'Simpan riwayat pembelian dan servis, kelola kontak, pantau loyalitas pelanggan.',
-        },
-        {
-            icon: <ShieldCheck size={20} />,
-            iconColor: '#10b981',
-            iconBg: 'rgba(16,185,129,0.15)',
-            title: 'Kontrol Akses Peran',
-            desc: 'Pemilik, Gudang, Kasir, Teknisi — setiap peran punya akses yang sesuai.',
-        },
-        {
-            icon: <Zap size={20} />,
-            iconColor: '#a855f7',
-            iconBg: 'rgba(168,85,247,0.15)',
-            title: 'Laporan & Analitik',
-            desc: 'Dashboard real-time dengan grafik stok, penjualan harian, dan ringkasan operasional.',
-        },
-    ];
-
-    const stats = [
-        { num: '4', label: 'Peran Pengguna' },
-        { num: '∞', label: 'Produk Tercatat' },
-        { num: '24/7', label: 'Akses Sistem' },
-        { num: '100%', label: 'Data Aman' },
-    ];
+    const button =
+        'inline-flex min-h-11 items-center justify-center gap-3 rounded-full bg-[#161923] px-6 text-sm font-semibold text-white shadow-lg shadow-slate-900/10 transition hover:bg-blue-700 motion-safe:hover:-translate-y-0.5';
 
     return (
-        <>
+        <div id="beranda" className="min-h-screen bg-white text-[#161923]">
             <Head title="AR Computer — Sistem Operasional" />
-            <style>{`
-                @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-
-                .wl-root {
-                    font-family: 'Inter', sans-serif;
-                    min-height: 100vh;
-                    background: linear-gradient(135deg, #050d1a 0%, #0a1628 35%, #0d1b3e 65%, #080f20 100%);
-                    color: #fff;
-                    overflow-x: hidden;
-                    position: relative;
-                }
-                .wl-grid {
-                    position: fixed;
-                    inset: 0;
-                    background-image:
-                        linear-gradient(rgba(99,102,241,0.06) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(99,102,241,0.06) 1px, transparent 1px);
-                    background-size: 60px 60px;
-                    animation: gridMove 25s linear infinite;
-                    pointer-events: none;
-                }
-                @keyframes gridMove {
-                    0% { transform: translate(0,0); }
-                    100% { transform: translate(60px,60px); }
-                }
-                .wl-orb1 {
-                    position: fixed; pointer-events: none;
-                    width: 700px; height: 700px; border-radius: 50%;
-                    background: radial-gradient(circle, rgba(99,102,241,0.18) 0%, transparent 65%);
-                    top: -200px; left: -150px;
-                    animation: orb1 9s ease-in-out infinite;
-                }
-                .wl-orb2 {
-                    position: fixed; pointer-events: none;
-                    width: 500px; height: 500px; border-radius: 50%;
-                    background: radial-gradient(circle, rgba(59,130,246,0.14) 0%, transparent 65%);
-                    bottom: -100px; right: -100px;
-                    animation: orb2 11s ease-in-out infinite;
-                }
-                .wl-orb3 {
-                    position: fixed; pointer-events: none;
-                    width: 350px; height: 350px; border-radius: 50%;
-                    background: radial-gradient(circle, rgba(168,85,247,0.1) 0%, transparent 65%);
-                    top: 40%; right: 15%;
-                    animation: orb3 13s ease-in-out infinite;
-                }
-                @keyframes orb1 { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(30px,40px) scale(1.05)} }
-                @keyframes orb2 { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(-30px,-30px) scale(1.08)} }
-                @keyframes orb3 { 0%,100%{transform:translate(0,0)} 50%{transform:translate(20px,-20px)} }
-
-                .wl-header {
-                    position: relative; z-index: 20;
-                    display: flex; align-items: center; justify-content: space-between;
-                    padding: 1.25rem 3rem;
-                    border-bottom: 1px solid rgba(255,255,255,0.06);
-                    backdrop-filter: blur(16px);
-                    background: rgba(5,13,26,0.7);
-                    position: sticky; top: 0;
-                }
-                .wl-logo {
-                    display: flex; align-items: center; gap: 0.65rem;
-                    font-size: 1.2rem; font-weight: 800; letter-spacing: -0.03em;
-                    color: #fff; text-decoration: none;
-                }
-                .wl-logo-box {
-                    width: 36px; height: 36px; border-radius: 10px;
-                    background: linear-gradient(135deg, #6366f1, #3b82f6);
-                    display: flex; align-items: center; justify-content: center;
-                    box-shadow: 0 0 24px rgba(99,102,241,0.55);
-                }
-                .wl-btn {
-                    display: inline-flex; align-items: center; gap: 0.4rem;
-                    padding: 0.55rem 1.4rem; border-radius: 8px;
-                    font-size: 0.875rem; font-weight: 600; text-decoration: none;
-                    background: linear-gradient(135deg, #6366f1, #3b82f6);
-                    color: #fff; transition: all 0.2s;
-                    box-shadow: 0 0 24px rgba(99,102,241,0.45);
-                    letter-spacing: -0.01em;
-                }
-                .wl-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 30px rgba(99,102,241,0.65); }
-
-                .wl-hero {
-                    position: relative; z-index: 10;
-                    display: flex; flex-direction: column; align-items: center;
-                    text-align: center; padding: 5rem 1.5rem 2.5rem;
-                    max-width: 860px; margin: 0 auto;
-                }
-                .wl-badge {
-                    display: inline-flex; align-items: center; gap: 0.5rem;
-                    padding: 0.35rem 1rem; border-radius: 100px;
-                    border: 1px solid rgba(99,102,241,0.4);
-                    background: rgba(99,102,241,0.1);
-                    backdrop-filter: blur(10px);
-                    font-size: 0.8rem; font-weight: 500; color: #a5b4fc;
-                    margin-bottom: 2rem;
-                    animation: fadeUp 0.6s ease both;
-                }
-                .wl-dot {
-                    width: 7px; height: 7px; border-radius: 50%;
-                    background: #6366f1; box-shadow: 0 0 8px rgba(99,102,241,0.9);
-                    animation: blink 2s ease-in-out infinite;
-                }
-                @keyframes blink { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.4)} }
-
-                .wl-h1 {
-                    font-size: clamp(2.8rem, 7vw, 5.5rem);
-                    font-weight: 900; line-height: 1.05; letter-spacing: -0.04em;
-                    margin-bottom: 1.25rem;
-                    background: linear-gradient(135deg, #fff 0%, #c7d2fe 55%, #818cf8 100%);
-                    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                    animation: fadeUp 0.7s ease 0.1s both;
-                }
-                .wl-sub {
-                    font-size: 1.1rem; color: rgba(165,180,252,0.65);
-                    line-height: 1.75; max-width: 560px;
-                    margin-bottom: 2.5rem;
-                    animation: fadeUp 0.7s ease 0.2s both;
-                }
-                .wl-cta {
-                    display: inline-flex; align-items: center; gap: 0.5rem;
-                    padding: 0.9rem 2.2rem; border-radius: 12px;
-                    font-size: 0.95rem; font-weight: 700; text-decoration: none;
-                    background: linear-gradient(135deg, #6366f1, #3b82f6);
-                    color: #fff;
-                    box-shadow: 0 0 50px rgba(99,102,241,0.5), 0 4px 20px rgba(0,0,0,0.35);
-                    transition: all 0.25s; letter-spacing: -0.01em;
-                    animation: fadeUp 0.7s ease 0.3s both;
-                }
-                .wl-cta:hover { transform: translateY(-2px); box-shadow: 0 0 70px rgba(99,102,241,0.7), 0 8px 30px rgba(0,0,0,0.4); }
-
-                .wl-stats {
-                    position: relative; z-index: 10;
-                    display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;
-                    padding: 1rem 2rem 3rem;
-                }
-                .wl-stat {
-                    display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
-                    padding: 1rem 1.6rem; min-width: 110px;
-                    background: rgba(255,255,255,0.03);
-                    border: 1px solid rgba(255,255,255,0.07);
-                    border-radius: 14px; backdrop-filter: blur(10px);
-                    transition: all 0.25s;
-                    animation: fadeUp 0.7s ease 0.4s both;
-                }
-                .wl-stat:hover { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.3); transform: translateY(-4px); }
-                .wl-stat-n { font-size: 1.8rem; font-weight: 900; color: #fff; letter-spacing: -0.04em; }
-                .wl-stat-l { font-size: 0.72rem; color: rgba(165,180,252,0.55); font-weight: 500; text-align: center; }
-
-                .wl-feat-grid {
-                    position: relative; z-index: 10;
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-                    gap: 1rem; padding: 0 3rem 4rem;
-                    max-width: 1200px; margin: 0 auto; width: 100%;
-                }
-                .wl-feat {
-                    padding: 1.5rem;
-                    background: rgba(255,255,255,0.03);
-                    border: 1px solid rgba(255,255,255,0.07);
-                    border-radius: 16px; backdrop-filter: blur(12px);
-                    transition: all 0.25s;
-                    animation: fadeUp 0.7s ease both;
-                }
-                .wl-feat:hover {
-                    background: rgba(99,102,241,0.07);
-                    border-color: rgba(99,102,241,0.22);
-                    transform: translateY(-5px);
-                    box-shadow: 0 20px 40px rgba(0,0,0,0.35);
-                }
-                .wl-feat-icon {
-                    width: 42px; height: 42px; border-radius: 10px;
-                    display: flex; align-items: center; justify-content: center;
-                    margin-bottom: 1rem;
-                }
-                .wl-feat-title { font-size: 0.92rem; font-weight: 700; color: #fff; margin-bottom: 0.35rem; }
-                .wl-feat-desc { font-size: 0.8rem; color: rgba(165,180,252,0.55); line-height: 1.6; }
-
-                .wl-footer {
-                    position: relative; z-index: 10;
-                    text-align: center; padding: 1.5rem;
-                    border-top: 1px solid rgba(255,255,255,0.05);
-                    font-size: 0.78rem; color: rgba(165,180,252,0.3);
-                }
-
-                @keyframes fadeUp {
-                    from { opacity: 0; transform: translateY(22px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-            `}</style>
-
-            <div className="wl-root">
-                <div className="wl-grid" />
-                <div className="wl-orb1" />
-                <div className="wl-orb2" />
-                <div className="wl-orb3" />
-
-                {/* Header */}
-                <header className="wl-header">
-                    <div className="wl-logo">
-                        <div className="wl-logo-box">
-                            <Box size={18} color="#fff" />
-                        </div>
+            <div className="overflow-hidden bg-[radial-gradient(ellipse_at_85%_90%,#d6f5ff,transparent_42%),linear-gradient(120deg,#eff7ff,white_46%,#fff9f2)]">
+                <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-10 lg:py-7">
+                    <div className="flex items-center gap-2 text-lg font-extrabold tracking-tight sm:text-xl">
+                        <AppLogoIcon alt="" className="size-10" />
                         AR Computer
                     </div>
-                    {auth.user ? (
-                        <Link href={dashboard()} className="wl-btn">
-                            Dashboard <ArrowRight size={14} />
-                        </Link>
-                    ) : (
-                        <Link href={login()} className="wl-btn">
-                            Masuk <ArrowRight size={14} />
-                        </Link>
-                    )}
+                    <nav
+                        aria-label="Halaman utama"
+                        className="hidden gap-10 text-sm font-medium md:flex"
+                    >
+                        <a
+                            href="#beranda"
+                            className="font-bold underline decoration-blue-600 decoration-2 underline-offset-8"
+                        >
+                            Beranda
+                        </a>
+                        <a href="#operasional" className="hover:text-blue-700">
+                            Operasional
+                        </a>
+                        <a href="#fitur" className="hover:text-blue-700">
+                            Fitur
+                        </a>
+                    </nav>
+                    <Link href={destination} className={button}>
+                        {auth.user ? 'Dashboard' : 'Masuk'}
+                    </Link>
                 </header>
-
-                {/* Hero */}
-                <section className="wl-hero">
-                    <div className="wl-badge">
-                        <span className="wl-dot" />
-                        Sistem Operasional Aktif & Siap Pakai
+                <main className="mx-auto grid max-w-6xl items-center gap-6 px-5 pt-7 sm:px-10 md:grid-cols-[1.15fr_1fr] md:pt-3">
+                    <div className="relative z-10 text-center motion-safe:animate-in motion-safe:duration-700 motion-safe:slide-in-from-bottom-5 motion-safe:fade-in md:pb-12 md:text-left">
+                        <h1 className="text-[clamp(2.5rem,5.2vw,4.65rem)] leading-[1.1] font-bold tracking-[-0.045em]">
+                            Kelola toko
+                            <svg
+                                aria-hidden="true"
+                                viewBox="0 0 80 55"
+                                className="inline-block w-[1.1em] -translate-y-1/2 -rotate-6"
+                                fill="none"
+                                stroke="#28779a"
+                                strokeLinecap="round"
+                                strokeWidth="2.5"
+                            >
+                                <path d="M5 34Q38 0 47 36Q66 27 74 49M11 21 6 11M23 14 25 3M36 14 44 5" />
+                            </svg>
+                            <br />
+                            lebih mudah
+                            <br />
+                            bersama{' '}
+                            <span className="relative inline-block">
+                                tim.
+                                <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 140 16"
+                                    className="absolute -bottom-2 -left-1 w-[110%]"
+                                    fill="none"
+                                    stroke="#ff8952"
+                                    strokeWidth="4"
+                                    strokeLinecap="round"
+                                >
+                                    <path d="M3 12 Q54 -3 137 8M25 13Q75 6 123 12" />
+                                </svg>
+                            </span>
+                        </h1>
+                        <p className="mx-auto mt-6 max-w-sm leading-relaxed text-slate-600 md:mx-0 lg:text-lg">
+                            Pantau stok antarcabang, catat penjualan, dan ikuti
+                            progres servis di satu tempat.
+                        </p>
+                        <Link
+                            href={destination}
+                            className={button + ' mt-7 min-h-13 px-7 text-base'}
+                        >
+                            {auth.user ? 'Buka dashboard' : 'Mulai sekarang'}{' '}
+                            <ArrowRight size={18} />
+                        </Link>
                     </div>
-                    <h1 className="wl-h1">
-                        Kelola Toko<br />Komputer Lebih Cerdas
-                    </h1>
-                    <p className="wl-sub">
-                        Sistem operasional terpadu untuk AR Computer — stok, kasir, servis, dan laporan dalam satu platform yang powerful.
-                    </p>
-                    {auth.user ? (
-                        <Link href={dashboard()} className="wl-cta">
-                            Buka Dashboard <ArrowRight size={16} />
-                        </Link>
-                    ) : (
-                        <Link href={login()} className="wl-cta">
-                            Mulai Sekarang <ArrowRight size={16} />
-                        </Link>
-                    )}
-                </section>
-
-                {/* Stats */}
-                <div className="wl-stats">
-                    {stats.map((s, i) => (
-                        <div key={i} className="wl-stat" style={{ animationDelay: `${0.5 + i * 0.08}s` }}>
-                            <span className="wl-stat-n">{s.num}</span>
-                            <span className="wl-stat-l">{s.label}</span>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Feature Grid */}
-                <div className="wl-feat-grid">
-                    {features.map((f, i) => (
-                        <div key={i} className="wl-feat" style={{ animationDelay: `${0.55 + i * 0.08}s` }}>
-                            <div className="wl-feat-icon" style={{ background: f.iconBg, color: f.iconColor }}>
-                                {f.icon}
-                            </div>
-                            <div className="wl-feat-title">{f.title}</div>
-                            <div className="wl-feat-desc">{f.desc}</div>
-                        </div>
-                    ))}
-                </div>
-
-                <footer className="wl-footer">
-                    &copy; {new Date().getFullYear()} AR Computer. All rights reserved.
-                </footer>
+                    <div className="relative isolate motion-safe:animate-in motion-safe:duration-1000 motion-safe:slide-in-from-bottom-10 motion-safe:fade-in">
+                        <svg
+                            aria-hidden="true"
+                            viewBox="0 0 540 540"
+                            className="absolute top-0 left-1/2 -z-10 h-full w-auto -translate-x-1/2"
+                            fill="none"
+                            stroke="#75aac2"
+                            strokeWidth="1.5"
+                        >
+                            <path d="M380 40C545 152 502 263 265 335S41 544 298 491 537 492 498 550" />
+                            <path
+                                d="m420 88q8-7 15 5 9-10 19-5M459 113q8-6 13 3 9-9 16-5M70 244q8-7 15 5 9-10 19-5"
+                                strokeWidth="3"
+                            />
+                        </svg>
+                        <img
+                            src="/dashboard-demo.png"
+                            width="1024"
+                            height="1536"
+                            alt="Ilustrasi dashboard AR Computer dengan contoh data penjualan, stok, dan servis"
+                            className="mx-auto h-auto w-[min(72%,23rem)]"
+                        />
+                    </div>
+                </main>
             </div>
-        </>
+            <section
+                id="operasional"
+                aria-label="Bidang operasional"
+                className="bg-[#105ed6] text-white"
+            >
+                <div className="mx-auto grid max-w-6xl grid-cols-2 gap-y-6 px-4 py-7 sm:py-10 md:grid-cols-4">
+                    {[features[0], features[1], features[2], features[4]].map(
+                        ({ icon: Icon, title }) => (
+                            <div
+                                key={title}
+                                className="flex flex-col items-center justify-center gap-2 text-sm font-semibold even:border-l even:border-white/30 md:flex-row md:gap-3 md:border-l md:border-white/30 md:text-base md:first:border-0"
+                            >
+                                <Icon size={30} strokeWidth={1.6} />
+                                {title}
+                            </div>
+                        ),
+                    )}
+                </div>
+            </section>
+
+            <section
+                id="fitur"
+                className="mx-auto max-w-7xl px-5 py-12 sm:px-10 lg:py-16"
+            >
+                <h2 className="text-3xl font-bold tracking-tight text-[#10234a]">
+                    Fitur operasional toko
+                </h2>
+                <div className="mt-8 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+                    {features.map(({ icon: Icon, title, text, color }) => (
+                        <article key={title} className="flex gap-4">
+                            <span
+                                className={`grid size-12 shrink-0 place-items-center rounded-2xl ${color}`}
+                            >
+                                <Icon size={23} />
+                            </span>
+                            <div>
+                                <h3 className="text-lg font-bold">{title}</h3>
+                                <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                                    {text}
+                                </p>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            </section>
+
+            <footer className="bg-[#1048aa] py-7 text-center text-sm text-white">
+                © {new Date().getFullYear()} AR Computer
+            </footer>
+        </div>
     );
 }

@@ -20,8 +20,8 @@ class PenggunaController extends Controller
         $request->validate([
             'username' => 'required|unique:pengguna,username',
             'password' => 'required|min:6',
-            'role'     => 'required|in:pemilik,gudang,penjualan,service',
-            'id_cabang' => 'exclude_if:role,pemilik|required|string|exists:toko,id_toko,is_active,1',
+            'role'     => 'required|in:pemilik,admin,gudang,penjualan,service',
+            'id_cabang' => 'exclude_if:role,pemilik,admin|required|string|exists:toko,id_toko,is_active,1',
         ]);
 
         $pengguna = Pengguna::create([
@@ -29,7 +29,7 @@ class PenggunaController extends Controller
             'username'    => $request->username,
             'password'    => $request->password,
             'role'        => $request->role,
-            'id_cabang' => $request->role === 'pemilik' ? null : $request->id_cabang,
+            'id_cabang' => in_array($request->role, ['pemilik', 'admin'], true) ? null : $request->id_cabang,
         ]);
 
         return response()->json(['success' => true, 'data' => $pengguna], 201);
@@ -42,8 +42,8 @@ class PenggunaController extends Controller
         $data = $request->validate([
             'username' => ['sometimes','required','string','max:50', \Illuminate\Validation\Rule::unique('pengguna')->ignore($pengguna)],
             'password' => 'sometimes|required|string|min:6',
-            'role' => 'required|in:pemilik,gudang,penjualan,service',
-            'id_cabang' => 'exclude_if:role,pemilik|required|string|exists:toko,id_toko,is_active,1',
+            'role' => 'required|in:pemilik,admin,gudang,penjualan,service',
+            'id_cabang' => 'exclude_if:role,pemilik,admin|required|string|exists:toko,id_toko,is_active,1',
         ]);
         abort_if($id === auth()->id() && $data['role'] !== 'pemilik', 403);
         $data['id_cabang'] ??= null;

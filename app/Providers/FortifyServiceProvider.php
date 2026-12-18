@@ -56,6 +56,11 @@ class FortifyServiceProvider extends ServiceProvider
             if (!$user->cabangAktif()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['username' => 'Hubungi Pemilik untuk menetapkan cabang aktif.']);
             }
+            // Tujuan sebelum login bisa berasal dari akun lain di browser yang sama.
+            if ($role !== 'pemilik' && $request->hasSession() && ! $request->wantsJson()) {
+                $request->session()->forget('url.intended');
+            }
+
             return $user;
         });
 

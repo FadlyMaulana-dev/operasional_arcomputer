@@ -14,7 +14,10 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $role = $user->role ?? 'pemilik';
+        $role = $user->role;
+        if ($role === 'pemilik') {
+            return app(DashboardPemilikController::class)();
+        }
         $now = Carbon::now();
         $lokasiFilter = $user->id_cabang ?? $request->query('lokasi', 'semua');
         $branch = $lokasiFilter === 'semua' ? null : $lokasiFilter;
@@ -45,40 +48,8 @@ class DashboardController extends Controller
         $barangDiBawahMinimum = $stokMinimumQuery->take(5)->get();
 
         // 3. Usulan Pembelian Menunggu Persetujuan Pemilik
-        $usulanMenungguPersetujuanQuery = DB::table('pembelian as p')->when($branch, fn ($q, $id) => $q->where('p.id_cabang_penerima', $id))
-            ->leftJoin('supplier as s', 's.id_supplier', '=', 'p.id_supplier')
-            ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'p.id_pengguna')
-            ->where('p.status', 'menunggu_persetujuan')
-            ->select(
-                'p.id_pembelian',
-                'p.tanggal_pembelian',
-                'p.id_supplier',
-                's.nama_supplier',
-                'u.username as diajukan_oleh',
-                'p.total_pembelian',
-                'p.status',
-                'p.catatan'
-            )
-            ->orderBy('p.tanggal_pembelian', 'desc');
-
-        $totalMenungguPersetujuan = $usulanMenungguPersetujuanQuery->count();
-        $daftarUsulanMenunggu = $usulanMenungguPersetujuanQuery->get();
-
-        // Ambil detail items untuk modal/tinjauan persetujuan pemilik
-        if ($daftarUsulanMenunggu->isNotEmpty()) {
-            $poIds = $daftarUsulanMenunggu->pluck('id_pembelian');
-            $detailItems = DB::table('detail_pembelian as dp')
-                ->join('barang as b', 'b.id_barang', '=', 'dp.id_barang')
-                ->whereIn('dp.id_pembelian', $poIds)
-                ->select('dp.*', 'b.nama_barang', 'b.satuan')
-                ->get()
-                ->groupBy('id_pembelian');
-
-            $daftarUsulanMenunggu = $daftarUsulanMenunggu->map(function ($po) use ($detailItems) {
-                $po->items = $detailItems[$po->id_pembelian] ?? [];
-                return $po;
-            });
-        }
+        $totalMenungguPersetujuan = DB::table('pembelian')->where('status', 'menunggu_persetujuan')
+            ->when($branch, fn ($q, $id) => $q->where('id_cabang_penerima', $id))->count();
 
         // 4. PO Belum Diterima Seluruhnya (status: disetujui atau diterima_sebagian)
         $pembelianBelumDiterimaQuery = DB::table('pembelian as p')->when($branch, fn ($q, $id) => $q->where('p.id_cabang_penerima', $id))
@@ -252,9 +223,8 @@ class DashboardController extends Controller
                 $item->total_stok = $stocks[$item->id_barang] ?? 0;
             }
         }
-        if ($role !== 'pemilik') {
+        if ($role !== 'admin') {
             unset($stats['totalNilaiAset'], $stats['totalPengadaan']);
-            $daftarUsulanMenunggu = [];
             if ($role !== 'penjualan') {
                 $penjualanTerbaru = $produkTerlaris = [];
                 unset($stats['totalOmset']);
@@ -274,7 +244,6 @@ class DashboardController extends Controller
             'pembelianBelumDiterima' => $pembelianBelumDiterima,
             'transferDalamPengiriman' => $transferDalamPengiriman,
             'transferBerselisih' => $transferBerselisih,
-            'usulanMenungguPersetujuan' => $daftarUsulanMenunggu,
             'lokasiList' => $lokasiList,
             'gudangPusat' => $gudangPusat,
             'userRole' => $role,

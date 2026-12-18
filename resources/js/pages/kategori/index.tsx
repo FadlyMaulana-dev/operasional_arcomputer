@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Head, router } from '@inertiajs/react';
 import {
     Tags, Search, Plus, Edit3, Trash2, Box, Layers, X, AlertCircle
@@ -20,6 +21,11 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
     const [search, setSearch] = useState(filters.search || '');
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [editItem, setEditItem] = useState<KategoriItem | null>(null);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const showErrors = (messages: Record<string, string>) => {
+        setErrors(messages);
+        toast.error(Object.values(messages).join(' '));
+    };
 
     const [form, setForm] = useState({
         id_kategori: '',
@@ -33,6 +39,7 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
     };
 
     const openAddModal = () => {
+        setErrors({});
         const nextId = 'KAT-' + String(kategori.length + 1).padStart(3, '0');
         setForm({
             id_kategori: nextId,
@@ -43,6 +50,7 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
     };
 
     const openEditModal = (item: KategoriItem) => {
+        setErrors({});
         setEditItem(item);
         setForm({
             id_kategori: item.id_kategori,
@@ -54,6 +62,7 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         router.post('/kategori', form, {
+            onError: showErrors,
             onSuccess: () => setIsAddOpen(false)
         });
     };
@@ -62,6 +71,7 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
         e.preventDefault();
         if (!editItem) return;
         router.put(`/kategori/${editItem.id_kategori}`, form, {
+            onError: showErrors,
             onSuccess: () => setEditItem(null)
         });
     };
@@ -203,11 +213,15 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
                                         <input
                                             type="text"
                                             value={form.id_kategori}
-                                            onChange={(e) => setForm({ ...form, id_kategori: e.target.value.toUpperCase() })}
+                                            onChange={(e) => {
+                                                setErrors({ ...errors, id_kategori: '' });
+                                                setForm({ ...form, id_kategori: e.target.value.toUpperCase() });
+                                            }}
                                             placeholder="Contoh: KAT-001"
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono"
                                             required
                                         />
+                                        {errors.id_kategori && <p role="alert" className="mt-1 text-sm text-red-600">{errors.id_kategori}</p>}
                                     </div>
                                 )}
 
@@ -216,11 +230,15 @@ export default function KategoriIndex({ kategori = [], filters = {} }: Props) {
                                     <input
                                         type="text"
                                         value={form.nama_kategori}
-                                        onChange={(e) => setForm({ ...form, nama_kategori: e.target.value })}
+                                        onChange={(e) => {
+                                            setErrors({ ...errors, nama_kategori: '' });
+                                            setForm({ ...form, nama_kategori: e.target.value });
+                                        }}
                                         placeholder="Contoh: Sparepart Komputer, Aksesori, dsb"
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                         required
                                     />
+                                    {errors.nama_kategori && <p role="alert" className="mt-1 text-sm text-red-600">{errors.nama_kategori}</p>}
                                 </div>
 
                                 <div>

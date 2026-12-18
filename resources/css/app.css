@@ -173,3 +173,73 @@
         display: none;
     }
 }
+
+@media screen and (max-width: 767px) {
+    [data-mobile="true"] [data-sidebar="menu-button"],
+    [data-mobile="true"] [data-sidebar="footer"] :is(a, button) {
+        min-height: 44px;
+    }
+
+    .operations {
+        overflow-wrap: anywhere;
+    }
+
+    .operations .operational-page {
+        padding: 0.75rem;
+        gap: 1rem;
+    }
+
+    .operations :is(.grid, .flex) > :where(div, section, form, article, label):not(:has(> svg:only-child)) {
+        min-width: 0;
+    }
+
+    .operations :is(input, textarea, select):not(table *) {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .operations :is(select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), button:not(table *, [role="switch"]), a.inline-flex) {
+        min-height: 2.625rem;
+    }
+
+    .operations :is(.overflow-x-auto, .overflow-auto):has(> table) {
+        max-width: 100%;
+        overscroll-behavior-x: contain;
+        overflow-wrap: normal;
+    }
+
+    .operations table th {
+        white-space: nowrap;
+    }
+
+    .operations .fixed.inset-0 {
+        padding: 0.75rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .operations .fixed.inset-0 > :is(div, form, section) {
+        margin-block: 0;
+        max-height: calc(100dvh - 1.5rem);
+        overflow-y: auto;
+        max-width: 100%;
+    }
+
+    .operations .fixed.inset-0 :is(.p-6, .p-5) {
+        padding: 1rem;
+    }
+
+    .operations .fixed.inset-0 .flex.justify-end {
+        flex-wrap: wrap;
+    }
+}
+
+@media screen and (max-width: 479px) {
+    .operations :is(form, .fixed.inset-0) :is(.grid-cols-2, .grid-cols-3):has(input, select, textarea) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .operations :is(form, .fixed.inset-0) :is(.grid-cols-2, .grid-cols-3):has(input, select, textarea) > :is(.col-span-2, .col-span-3) {
+        grid-column: 1 / -1;
+    }
+}

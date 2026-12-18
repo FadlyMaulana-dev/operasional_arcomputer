@@ -88,10 +88,13 @@ class NotifikasiOperasional
             $branches = [$transfer?->id_cabang_asal, $transfer?->id_cabang_tujuan];
         }
         if ($module === 'supplier') {
-            return $users->whereIn('role', ['pemilik', 'gudang']);
+            return $users->whereIn('role', ['pemilik', 'admin', 'gudang']);
         }
-        $users->where('role', 'pemilik')->orWhere(fn ($q) => $q->whereIn('role', $roles)->whereIn('id_cabang', array_filter($branches)));
-        if (str_starts_with($route, 'pengadaan.pengajuan.')) {
+        $users->whereIn('role', ['pemilik', 'admin'])->orWhere(fn ($q) => $q->whereIn('role', $roles)->whereIn('id_cabang', array_filter($branches)));
+        if ($request->attributes->get('pengajuan_servis')) {
+            $users->orWhere(fn ($q) => $q->where('role', 'gudang')->whereIn('id_cabang', array_filter($branches)));
+        }
+        if (str_starts_with($route, 'pengadaan.pengajuan.') || $request->attributes->get('pengajuan_servis')) {
             $users->orWhere(fn ($q) => $q->where('role', 'gudang')->whereIn('id_cabang', DB::table('toko')->select('id_toko')->where('is_pusat', 1)));
         }
 
@@ -118,6 +121,7 @@ class NotifikasiOperasional
             if ($transfer) {
                 $action = match ($route) {
                     'stok.transfer.request' => "Diminta {$transfer->jumlah_minta}",
+                    'stok.transfer.keputusan' => "Keputusan {$transfer->status} untuk {$transfer->jumlah_minta}",
                     'stok.transfer.kirim' => 'Dikirim '.$request->integer('jumlah_kirim'),
                     'stok.transfer.terima' => "Diterima layak {$transfer->jumlah_terima_layak}",
                     default => 'Selisih diselesaikan, jumlah diterima '.$transfer->jumlah_terima_layak,

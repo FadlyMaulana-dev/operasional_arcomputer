@@ -68,32 +68,34 @@ export default function LaporanPenjualan({ rows = [], summary = {}, perMetode = 
                 )}
 
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                            <tr>
-                                <th className="px-6 py-3">Nomor Transaksi</th>
-                                <th className="px-6 py-3">Tanggal</th>
-                                <th className="px-6 py-3">Cabang / Kasir</th>
-                                <th className="px-6 py-3">Pelanggan</th>
-                                <th className="px-6 py-3">Metode</th>
-                                <th className="px-6 py-3 text-right">Diskon</th>
-                                <th className="px-6 py-3 text-right">Total Bayar</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {rows.map((r: any) => (
-                                <tr key={r.id_penjualan} className="hover:bg-slate-50">
-                                    <td className="px-6 py-3 font-mono text-xs font-bold">{r.nomor_transaksi || r.id_penjualan}</td>
-                                    <td className="px-6 py-3 text-xs">{r.tanggal_penjualan}</td>
-                                    <td className="px-6 py-3 text-xs">{r.nama_cabang || '-'} ({r.nama_kasir || '-'})</td>
-                                    <td className="px-6 py-3">{r.nama_pelanggan || 'Pembeli Umum'}</td>
-                                    <td className="px-6 py-3 text-xs">{r.metode_pembayaran}</td>
-                                    <td className="px-6 py-3 text-right text-emerald-600 text-xs">-Rp {Number(r.nominal_diskon || 0).toLocaleString('id-ID')}</td>
-                                    <td className="px-6 py-3 text-right font-bold">Rp {Number(r.total_bayar).toLocaleString('id-ID')}</td>
+                    <div className="overflow-x-auto print:overflow-visible">
+                        <table className="w-full text-sm text-left">
+                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                <tr>
+                                    <th className="px-6 py-3">Nomor Transaksi</th>
+                                    <th className="px-6 py-3">Tanggal</th>
+                                    <th className="px-6 py-3">Cabang / Kasir</th>
+                                    <th className="px-6 py-3">Pelanggan</th>
+                                    <th className="px-6 py-3">Metode</th>
+                                    <th className="px-6 py-3 text-right">Diskon</th>
+                                    <th className="px-6 py-3 text-right">Total Bayar</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {rows.map((r: any) => (
+                                    <tr key={r.id_penjualan} className="hover:bg-slate-50">
+                                        <td className="px-6 py-3 font-mono text-xs font-bold">{r.nomor_transaksi || r.id_penjualan}</td>
+                                        <td className="px-6 py-3 text-xs">{r.tanggal_penjualan}</td>
+                                        <td className="px-6 py-3 text-xs">{r.nama_cabang || '-'} ({r.nama_kasir || '-'})</td>
+                                        <td className="px-6 py-3">{r.nama_pelanggan || 'Pembeli Umum'}</td>
+                                        <td className="px-6 py-3 text-xs">{r.metode_pembayaran}</td>
+                                        <td className="px-6 py-3 text-right text-emerald-600 text-xs">-Rp {Number(r.nominal_diskon || 0).toLocaleString('id-ID')}</td>
+                                        <td className="px-6 py-3 text-right font-bold">Rp {Number(r.total_bayar).toLocaleString('id-ID')}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </>

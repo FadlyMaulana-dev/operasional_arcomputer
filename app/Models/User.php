@@ -40,7 +40,7 @@ class User extends Authenticatable implements PasskeyUser
 
     public function cabangAktif(): bool
     {
-        return $this->role === 'pemilik' || Toko::where('id_toko', $this->id_cabang)->where('is_active', 1)->exists();
+        return in_array($this->role, ['pemilik', 'admin'], true) || Toko::where('id_toko', $this->id_cabang)->where('is_active', 1)->exists();
     }
 
     public $incrementing = false;

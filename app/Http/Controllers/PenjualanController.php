@@ -210,12 +210,12 @@ class PenjualanController extends Controller
                 foreach ($validated['items'] as $idx => $item) {
                     $lokasi = DB::table('lokasi_penyimpanan')->where('id_lokasi', $item['id_lokasi_asal'])->first();
                     if (!$lokasi || $lokasi->id_cabang !== $validated['id_cabang']) {
-                        throw new Exception("Lokasi penyimpanan {$item['id_lokasi_asal']} tidak berada pada cabang yang dipilih.");
+                        throw new \DomainException("Lokasi penyimpanan {$item['id_lokasi_asal']} tidak berada pada cabang yang dipilih.");
                     }
 
                     $barang = DB::table('barang')->where('id_barang', $item['id_barang'])->lockForUpdate()->first();
                     if (!$barang) {
-                        throw new Exception("Barang {$item['id_barang']} tidak ditemukan.");
+                        throw new \DomainException("Barang {$item['id_barang']} tidak ditemukan.");
                     }
 
                     $qty = (int) $item['jumlah'];
@@ -224,10 +224,13 @@ class PenjualanController extends Controller
 
                     $stokLokasi = InventoryService::getStokByLokasiPenyimpanan($barang->id_barang, $lokasi->id_lokasi, lock: true);
                     if ($requestedPerLoc[$key] > $stokLokasi) {
-                        throw new Exception("Stok {$barang->nama_barang} di {$lokasi->nama_lokasi} tidak mencukupi (Tersedia: {$stokLokasi}, diminta: {$requestedPerLoc[$key]}).");
+                        throw new \DomainException("Stok {$barang->nama_barang} di {$lokasi->nama_lokasi} tidak mencukupi (Tersedia: {$stokLokasi}, diminta: {$requestedPerLoc[$key]}).");
                     }
 
-                    $harga = isset($item['harga_satuan']) ? (float) $item['harga_satuan'] : (float) $barang->harga_jual;
+                    $harga = (float) $barang->harga_jual;
+                    if (isset($item['harga_satuan']) && (float) $item['harga_satuan'] !== $harga) {
+                        throw new \DomainException('Harga jual berubah. Muat ulang untuk menggunakan harga resmi.');
+                    }
                     $subtotal = $harga * $qty;
                     $totalSebelumDiskon += $subtotal;
 
@@ -247,7 +250,7 @@ class PenjualanController extends Controller
                 if ($idDiskon) {
                     $diskon = DB::table('ketentuan_diskon')->where('id_diskon', $idDiskon)->where('is_active', 1)->first();
                     if (!$diskon) {
-                        throw new Exception('Ketentuan diskon yang dipilih tidak aktif atau tidak ditemukan.');
+                        throw new \DomainException('Ketentuan diskon yang dipilih tidak aktif atau tidak ditemukan.');
                     }
                     if ($diskon->jenis_diskon === 'persentase') {
                         $nominalDiskon = round($totalSebelumDiskon * ((float) $diskon->nilai_diskon / 100), 2);
@@ -261,7 +264,7 @@ class PenjualanController extends Controller
                 $jumlahDiterima = (float) $validated['jumlah_diterima'];
 
                 if ($jumlahDiterima < $totalBayar) {
-                    throw new Exception('Jumlah pembayaran yang diterima kurang dari total tagihan (Rp ' . number_format($totalBayar, 0, ',', '.') . ').');
+                    throw new \DomainException('Jumlah pembayaran yang diterima kurang dari total tagihan (Rp ' . number_format($totalBayar, 0, ',', '.') . ').');
                 }
 
                 $kembalian = $jumlahDiterima - $totalBayar;
@@ -318,8 +321,11 @@ class PenjualanController extends Controller
             });
 
             return redirect()->back()->with('success', "Transaksi penjualan {$idPenjualan} berhasil disimpan dan stok telah diperbarui.");
+        } catch (\DomainException $e) {
+            return back()->withErrors(['transaksi' => $e->getMessage()]);
         } catch (Exception $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            report($e);
+            return back()->withErrors(['transaksi' => 'Transaksi gagal disimpan. Periksa kembali data penjualan.']);
         }
     }
 
@@ -329,7 +335,7 @@ class PenjualanController extends Controller
     public function storeDiskon(Request $request)
     {
         $user = Auth::user();
-        if (!$user || $user->role !== 'pemilik') {
+        if (!$user || !in_array($user->role, ['pemilik', 'admin'], true)) {
             return redirect()->back()->with('error', 'Akses Ditolak: Hanya Pemilik Toko yang berwenang menambah atau mengubah ketentuan diskon.');
         }
 
@@ -366,7 +372,7 @@ class PenjualanController extends Controller
     public function toggleDiskon($idDiskon)
     {
         $user = Auth::user();
-        if (!$user || $user->role !== 'pemilik') {
+        if (!$user || !in_array($user->role, ['pemilik', 'admin'], true)) {
             return redirect()->back()->with('error', 'Akses Ditolak: Hanya Pemilik Toko yang berwenang mengubah status ketentuan diskon.');
         }
 

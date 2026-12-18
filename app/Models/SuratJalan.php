@@ -35,7 +35,7 @@ class SuratJalan extends Model
 
     public static function diizinkan(): bool
     {
-        return in_array(auth()->user()?->role, ['pemilik', 'gudang'], true);
+        return in_array(auth()->user()?->role, ['pemilik', 'admin', 'gudang'], true);
     }
 
     public static function catatKirim(object $transfer, string $mutasi, string $kurir, int $jumlah): void

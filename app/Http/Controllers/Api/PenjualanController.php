@@ -82,9 +82,4 @@ class PenjualanController extends Controller
         }
     }
 
-    public function destroy($id)
-    {
-        Penjualan::findOrFail($id)->delete();
-        return response()->json(['success' => true]);
-    }
 }

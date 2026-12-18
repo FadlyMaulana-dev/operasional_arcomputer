@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\InventoryService;
+use App\Services\PengajuanKebutuhanService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -43,7 +44,9 @@ class ServisController extends Controller
                 'ps.nomor_bukti',
                 'pu.id_penyerahan',
                 'pu.waktu_penyerahan'
-            );
+            )->selectSub(DB::table('estimasi_servis')->select('estimasi_waktu')
+                ->whereColumn('id_servis', 's.id_servis')->where('status_estimasi', '!=', 'draf')
+                ->orderByDesc('nomor_versi')->limit(1), 'estimasi_waktu');
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -91,7 +94,7 @@ class ServisController extends Controller
     {
         $user = Auth::user();
         $role = strtolower($user->role ?? '');
-        if (!in_array($role, ['pemilik', 'service', 'servise', 'penjualan'])) {
+        if (!in_array($role, ['pemilik', 'admin', 'service', 'servise', 'penjualan'])) {
             abort(403, 'Anda tidak memiliki akses ke Riwayat Servis.');
         }
 
@@ -227,13 +230,15 @@ class ServisController extends Controller
         });
 
         $latestEstimasi = $estimasis->first();
-        $perluPersetujuanUlang = $latestEstimasi !== null && $latestEstimasi->status_estimasi !== 'disetujui' && $latestEstimasi->keputusan_pelanggan !== 'setuju';
+        $perluPersetujuanUlang = $latestEstimasi !== null && $latestEstimasi->status_estimasi !== 'disetujui';
 
         $kebutuhans = DB::table('kebutuhan_sparepart_servis as ks')
+            ->leftJoin('detail_pengajuan_kebutuhan as dk', 'dk.id_baris_pengajuan', 'ks.id_baris_pengajuan')
+            ->leftJoin('pengajuan_kebutuhan as pk', 'pk.id_pengajuan', 'dk.id_pengajuan')
             ->join('barang as b', 'b.id_barang', '=', 'ks.id_barang')
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'ks.id_teknisi')
             ->where('ks.id_servis', $idServis)
-            ->select('ks.*', 'b.nama_barang', 'b.satuan', 'b.harga_jual', 'u.username as nama_teknisi')
+            ->select('ks.*', 'pk.nomor_pengajuan', 'pk.status as status_pengajuan', 'b.nama_barang', 'b.satuan', 'b.harga_jual', 'u.username as nama_teknisi')
             ->orderBy('ks.waktu_pencatatan', 'desc')
             ->get();
 
@@ -298,17 +303,28 @@ class ServisController extends Controller
             ->select('pu.*', 'u.username as nama_petugas')
             ->first();
 
-        $persediaanMap = DB::table('persediaan_lokasi')->whereIn('id_lokasi', DB::table('lokasi_penyimpanan')->select('id_lokasi')->where('id_cabang', $servis->id_cabang))
+        $persediaanMap = DB::table('persediaan_lokasi')->whereIn('id_lokasi', DB::table('lokasi_penyimpanan')->select('id_lokasi')->where('is_active', 1)->where('id_cabang', $servis->id_cabang))
             ->get()
             ->groupBy('id_barang')
             ->map(fn ($rows) => $rows->pluck('jumlah_stok', 'id_lokasi'));
+
+        $branches = DB::table('toko')->where('is_active', 1)->orderByDesc('is_pusat')->get(['id_toko', 'nama_toko']);
+        $stock = DB::table('persediaan_lokasi as p')
+            ->join('lokasi_penyimpanan as l', 'l.id_lokasi', 'p.id_lokasi')
+            ->where('l.is_active', 1)->groupBy('p.id_barang', 'l.id_cabang')
+            ->selectRaw('p.id_barang, l.id_cabang, sum(p.jumlah_stok) as jumlah')
+            ->get()->groupBy('id_barang');
 
         $barangs = DB::table('barang')
             ->where('is_active', 1)
             ->select('id_barang', 'nama_barang', 'satuan', 'harga_jual', 'total_stok')
             ->orderBy('nama_barang')
             ->get()
-            ->map(function ($b) use ($persediaanMap) {
+            ->map(function ($b) use ($persediaanMap, $branches, $stock) {
+                $qty = $stock->get($b->id_barang, collect())->pluck('jumlah', 'id_cabang');
+                $b->stok_cabang = $branches->map(fn ($t) => [
+                    'nama' => $t->nama_toko, 'jumlah' => (int) $qty->get($t->id_toko, 0),
+                ]);
                 $b->stok_per_lokasi = $persediaanMap[$b->id_barang] ?? [];
                 $b->total_stok = collect($b->stok_per_lokasi)->sum();
                 return $b;
@@ -323,18 +339,28 @@ class ServisController extends Controller
             ->get();
 
         $transferList = DB::table('transfer_barang')->when($servis->id_cabang, fn ($q, $id) => $q->where('id_cabang_tujuan', $id))->orderBy('created_at', 'desc')->limit(50)->get();
+        $serviceNumber = $servis->nomor_servis ?: $idServis;
         $barisPengajuanList = DB::table('detail_pengajuan_kebutuhan as dpk')->when($servis->id_cabang, fn ($q, $id) => $q->where('pk.id_cabang_pemohon', $id))
             ->join('pengajuan_kebutuhan as pk', 'pk.id_pengajuan', '=', 'dpk.id_pengajuan')
             ->join('barang as b', 'b.id_barang', '=', 'dpk.id_barang')
-            ->select('dpk.id_baris_pengajuan', 'pk.nomor_pengajuan', 'b.nama_barang', 'dpk.jumlah_diminta')
+            ->whereIn('pk.status', ['diajukan', 'dalam pemenuhan'])
+            ->select('dpk.id_baris_pengajuan', 'pk.nomor_pengajuan', 'pk.id_transfer', 'dpk.id_barang', 'b.nama_barang', 'dpk.jumlah_diminta')
+            ->addSelect('pk.alasan')
             ->orderBy('dpk.created_at', 'desc')
-            ->limit(50)
-            ->get();
+            ->get()->filter(function ($row) use ($serviceNumber) {
+                $ref = $this->serviceReference($row->alasan);
+                unset($row->alasan);
+                $row->terkait_servis = (int) ($ref === $serviceNumber);
+
+                return !$ref || $row->terkait_servis;
+            })->values();
 
         $notaTerkirim = $riwayatVerifikasi->contains('jenis_peristiwa', 'kirim_nota');
 
         return Inertia::render('servis/show', [
             'servis' => $servis,
+            'antreanAktif' => DB::table('servis')->where('id_cabang', $servis->id_cabang)
+                ->whereIn('status_servis', ['Menunggu', 'Proses', 'Dikerjakan'])->count(),
             'pemeriksaans' => $pemeriksaans,
             'rekomendasisAll' => $rekomendasisAll,
             'estimasis' => $estimasis,
@@ -406,7 +432,7 @@ class ServisController extends Controller
 
         $estimasiDisetujui = DB::table('estimasi_servis')
             ->where('id_servis', $idServis)
-            ->where(fn ($q) => $q->where('status_estimasi', 'disetujui')->orWhere('keputusan_pelanggan', 'setuju'))
+            ->where('status_estimasi', 'disetujui')
             ->orderBy('nomor_versi', 'desc')
             ->first();
 
@@ -440,8 +466,7 @@ class ServisController extends Controller
 
         $lulusQc = DB::table('pemeriksaan_akhir_servis')
             ->where('id_servis', $idServis)
-            ->where('status_kelulusan', 'lulus')
-            ->exists();
+            ->orderByDesc('waktu_pemeriksaan')->value('status_kelulusan') === 'lulus';
 
         if (!$lulusQc) {
             return redirect()->back()->with('error', 'Nota hanya dapat diteruskan ke Kasir setelah Pemeriksaan Akhir dinyatakan Lulus.');
@@ -454,14 +479,11 @@ class ServisController extends Controller
         ]);
 
         DB::transaction(function () use ($idServis, $servis, $validated) {
+            DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
             $user = Auth::user();
             $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
 
-            $est = DB::table('estimasi_servis')
-                ->where('id_servis', $idServis)
-                ->where(fn ($q) => $q->where('status_estimasi', 'disetujui')->orWhere('keputusan_pelanggan', 'setuju'))
-                ->orderBy('nomor_versi', 'desc')
-                ->first();
+            $est = $this->assertLatestEstimateApprovedIfPresent($idServis);
 
             $biayaJasa = isset($validated['biaya_jasa']) ? (float) $validated['biaya_jasa'] : (float) ($servis->biaya_jasa ?? 0);
             if ($est && !isset($validated['biaya_jasa'])) {
@@ -482,12 +504,24 @@ class ServisController extends Controller
                 ->value('total_sp');
 
             $totalTagihan = $biayaJasa + $biayaSp;
-
+            $invoice = DB::table('tagihan_servis')->where('id_servis', $idServis)->lockForUpdate()->first();
+            if ($invoice && !in_array($invoice->status_tagihan, ['belum_dibayar', 'koreksi'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['tagihan' => 'Tagihan sudah selesai.']);
+            }
+            if ($invoice?->status_tagihan === 'koreksi' && (empty($validated['catatan']) || !isset($validated['biaya_jasa'], $validated['biaya_sparepart']))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['catatan' => 'Lengkapi rincian dan penjelasan koreksi.']);
+            }
+            if ($invoice?->status_tagihan === 'belum_dibayar') {
+                $totalTagihan = $invoice->total_tagihan;
+            }
+            if ($est && $totalTagihan > (float) $est->total_estimasi) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['biaya_jasa' => 'Total melebihi estimasi yang disetujui.']);
+            }
             DB::table('riwayat_verifikasi_biaya_servis')->insert([
                 'id_verifikasi' => substr('VER-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
                 'id_servis' => $idServis,
                 'id_estimasi' => $est?->id_estimasi,
-                'jenis_peristiwa' => 'kirim_nota',
+                'jenis_peristiwa' => $invoice ? 'kirim_ulang' : 'kirim_nota',
                 'catatan_koreksi' => $validated['catatan'] ?? 'Nota hasil servis diteruskan teknisi ke Kasir untuk verifikasi biaya.',
                 'biaya_akhir' => $totalTagihan,
                 'id_petugas' => $validUser,
@@ -496,7 +530,16 @@ class ServisController extends Controller
                 'updated_at' => now(),
             ]);
 
-            if (!DB::table('tagihan_servis')->where('id_servis', $idServis)->exists()) {
+            if ($invoice?->status_tagihan === 'koreksi') {
+                DB::table('tagihan_servis')->where('id_servis', $idServis)->update([
+                    'biaya_jasa' => $biayaJasa, 'biaya_sparepart' => $biayaSp, 'total_tagihan' => $totalTagihan,
+                    'status_tagihan' => $totalTagihan > 0 ? 'belum_dibayar' : 'tidak_ada_tagihan',
+                    'updated_at' => now(),
+                ]);
+                if ($totalTagihan == 0.0) {
+                    DB::table('servis')->where('id_servis', $idServis)->update(['status_servis' => 'Siap Diserahkan', 'updated_at' => now()]);
+                }
+            } elseif (!$invoice) {
                 DB::table('tagihan_servis')->insert([
                     'id_tagihan_servis' => substr('INV-SRV-' . date('YmdHis') . '-' . strtoupper(Str::random(2)), 0, 30),
                     'id_servis' => $idServis,
@@ -593,6 +636,16 @@ class ServisController extends Controller
         }
     }
 
+    public function foto(Request $request, string $servis, string $foto)
+    {
+        $path = DB::table('pemeriksaan_servis')->where('id_servis', $servis)
+            ->where('id_pemeriksaan', $foto)->value('rujukan_foto');
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        abort_unless($path && preg_match('~^servis-foto/[a-zA-Z0-9]+\.(jpg|jpeg|png|webp)$~D', $path) && $disk->exists($path), 404);
+
+        return $disk->response($path, null, ['Cache-Control' => 'private, no-store']);
+    }
+
     public function storePemeriksaan(Request $request, $idServis)
     {
         $servis = DB::table('servis')->where('id_servis', $idServis)->first();
@@ -607,9 +660,13 @@ class ServisController extends Controller
             'kelengkapan' => 'nullable|string',
             'hasil_pemeriksaan' => 'required|string',
             'diagnosis' => 'required|string',
-            'rujukan_foto' => 'nullable|string|max:255',
+            'foto' => 'nullable|image|mimes:jpeg,png,webp|max:2048',
         ]);
 
+        if ($request->hasFile('foto')) {
+            $validated['rujukan_foto'] = $request->file('foto')->store('servis-foto', 'local');
+            abort_unless($validated['rujukan_foto'], 500);
+        }
         $user = Auth::user();
         $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
 
@@ -693,29 +750,48 @@ class ServisController extends Controller
         }
 
         $validated = $request->validate([
+            'draf' => 'sometimes|boolean',
             'estimasi_waktu' => 'nullable|string|max:80',
+            'target' => 'nullable|date_format:Y-m-d',
+            'jenis_pengerjaan' => 'nullable|in:Ditunggu,Ditinggal',
+            'versi_acuan' => 'sometimes|integer|min:0',
             'items' => 'required|array|min:1',
             'items.*.id_rekomendasi' => 'nullable|string|exists:rekomendasi_perbaikan,id_rekomendasi',
-            'items.*.id_barang' => 'nullable|string|exists:barang,id_barang',
+            'items.*.id_barang' => 'required_if:items.*.jenis_biaya,sparepart|nullable|string|exists:barang,id_barang',
             'items.*.jenis_biaya' => 'required|in:jasa,sparepart,lainnya',
             'items.*.uraian' => 'required|string|max:255',
             'items.*.jumlah' => 'required|integer|min:1',
             'items.*.harga_satuan' => 'required|numeric|min:0',
         ]);
 
+        if (!empty($validated['jenis_pengerjaan'])) {
+            $waktu = implode(' · ', array_filter([$validated['estimasi_waktu'] ?? '', $validated['jenis_pengerjaan'], $validated['target'] ?? '']));
+            if (mb_strlen($waktu) > 80) {
+                return back()->withErrors(['estimasi' => 'Persingkat keterangan durasi pengerjaan.']);
+            }
+            $validated['estimasi_waktu'] = $waktu;
+        }
+
         try {
             $versi = DB::transaction(function () use ($idServis, $validated) {
+                DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
+                $lastVersi = (int) DB::table('estimasi_servis')->where('id_servis', $idServis)->max('nomor_versi');
+                if ((int) ($validated['versi_acuan'] ?? 0) !== $lastVersi) {
+                    throw new Exception('Versi acuan sudah berubah. Muat ulang dan revisi estimasi terbaru.');
+                }
+                if (DB::table('tagihan_servis')->where('id_servis', $idServis)->exists()) {
+                    throw new Exception('Estimasi tidak dapat diubah setelah tagihan diterbitkan.');
+                }
                 $user = Auth::user();
                 $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
 
-                $lastVersi = (int) DB::table('estimasi_servis')->where('id_servis', $idServis)->max('nomor_versi');
                 $nextVersi = $lastVersi + 1;
 
                 // FR-SRV-03: Jika estimasi berubah/direvisi ke versi baru, versi lama menjadi direvisi sehingga wajib persetujuan ulang
                 if ($lastVersi > 0) {
                     DB::table('estimasi_servis')
                         ->where('id_servis', $idServis)
-                        ->whereIn('status_estimasi', ['diajukan', 'disetujui'])
+                        ->whereIn('status_estimasi', ['draf', 'diajukan', 'disetujui'])
                         ->update([
                             'status_estimasi' => 'direvisi',
                             'updated_at' => now(),
@@ -744,7 +820,7 @@ class ServisController extends Controller
                     'nomor_versi' => $nextVersi,
                     'estimasi_waktu' => $validated['estimasi_waktu'] ?? null,
                     'total_estimasi' => $totalEstimasi,
-                    'status_estimasi' => 'diajukan',
+                    'status_estimasi' => !empty($validated['draf']) ? 'draf' : 'diajukan',
                     'keputusan_pelanggan' => 'menunggu',
                     'id_teknisi' => $validUser,
                     'created_at' => now(),
@@ -772,9 +848,13 @@ class ServisController extends Controller
                 return $nextVersi;
             });
 
+        if (!empty($validated['draf'])) {
+            return back()->with('success', 'Draf estimasi tersimpan.');
+        }
             return redirect()->back()->with('success', "Estimasi servis versi {$versi} berhasil dibuat dan menunggu persetujuan pelanggan.");
         } catch (Exception $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return back()->withErrors(['estimasi' => $e instanceof \Illuminate\Database\QueryException
+                ? 'Estimasi gagal disimpan. Muat ulang dan periksa data.' : $e->getMessage()]);
         }
     }
 
@@ -796,6 +876,16 @@ class ServisController extends Controller
         };
 
         DB::transaction(function () use ($idEstimasi, $estimasi, $validated, $statusEst) {
+            DB::table('servis')->where('id_servis', $estimasi->id_servis)->lockForUpdate()->firstOrFail();
+            $latest = DB::table('estimasi_servis')->where('id_servis', $estimasi->id_servis)
+                ->orderByDesc('nomor_versi')->lockForUpdate()->first();
+            if (!$latest || $latest->id_estimasi !== $idEstimasi || $latest->status_estimasi !== 'diajukan'
+                || $latest->keputusan_pelanggan !== 'menunggu'
+                || DB::table('tagihan_servis')->where('id_servis', $estimasi->id_servis)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estimasi' => 'Hanya estimasi terbaru yang masih menunggu dapat diputuskan.',
+                ]);
+            }
             DB::table('estimasi_servis')->where('id_estimasi', $idEstimasi)->update([
                 'keputusan_pelanggan' => $validated['keputusan_pelanggan'],
                 'status_estimasi' => $statusEst,
@@ -822,16 +912,22 @@ class ServisController extends Controller
         return redirect()->back()->with('success', "Keputusan pelanggan pada estimasi v{$estimasi->nomor_versi} disimpan ({$statusEst}).");
     }
 
-    private function assertLatestEstimateApprovedIfPresent(string $idServis): void
+    private function assertLatestEstimateApprovedIfPresent(string $idServis): ?object
     {
         $latest = DB::table('estimasi_servis')
             ->where('id_servis', $idServis)
             ->orderBy('nomor_versi', 'desc')
             ->first();
 
-        if ($latest && $latest->status_estimasi !== 'disetujui' && $latest->keputusan_pelanggan !== 'setuju') {
-            throw new Exception("Estimasi terbaru (v{$latest->nomor_versi}) berstatus '{$latest->status_estimasi}'. Catat persetujuan ulang pelanggan terlebih dahulu sebelum melanjutkan pekerjaan atau pemakaian sparepart.");
+        if ($latest && $latest->status_estimasi !== 'disetujui') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['estimasi' => "Estimasi terbaru (v{$latest->nomor_versi}) belum disetujui pelanggan."]);
         }
+        return $latest;
+    }
+
+    private function serviceReference(?string $reason): ?string
+    {
+        return preg_match('/\bSRV-[A-Z0-9-]+\b/i', $reason ?? '', $match) ? strtoupper($match[0]) : null;
     }
 
     public function storeKebutuhanSparepart(Request $request, $idServis)
@@ -850,32 +946,78 @@ class ServisController extends Controller
             'id_baris_pengajuan' => 'nullable|string|exists:detail_pengajuan_kebutuhan,id_baris_pengajuan',
         ]);
 
-        try {
-            if (!empty($validated['id_transfer']) && !DB::table('transfer_barang')
-                ->where('id_transfer', $validated['id_transfer'])->where('id_cabang_tujuan', $servis->id_cabang)
-                ->where('id_barang', $validated['id_barang'])->exists()) {
-                throw new Exception('Transfer harus sesuai cabang dan barang servis.');
+        $request->validate(['ajukan' => 'sometimes|boolean']);
+        $message = DB::transaction(function () use ($request, $servis, $idServis, $validated) {
+            DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
+            $estimate = $this->assertLatestEstimateApprovedIfPresent($idServis);
+            $item = $validated['id_barang'];
+            $qtyButuh = (int) $validated['jumlah_dibutuhkan'];
+            $qtySetuju = (int) ($validated['jumlah_disetujui'] ?? $qtyButuh);
+            $validUser = $request->user()->id_pengguna;
+            $reject = static function (string $message): never {
+                throw \Illuminate\Validation\ValidationException::withMessages(['sparepart' => $message]);
+            };
+            if ($qtySetuju > $qtyButuh) {
+                $reject('Jumlah disetujui melebihi kebutuhan.');
             }
-            if (!empty($validated['id_baris_pengajuan']) && !DB::table('detail_pengajuan_kebutuhan as d')
-                ->join('pengajuan_kebutuhan as p', 'p.id_pengajuan', 'd.id_pengajuan')
-                ->where('d.id_baris_pengajuan', $validated['id_baris_pengajuan'])->where('p.id_cabang_pemohon', $servis->id_cabang)
-                ->where('d.id_barang', $validated['id_barang'])->exists()) {
-                throw new Exception('Pengajuan harus sesuai cabang dan barang servis.');
-            }
-            if (!empty($validated['id_detail_estimasi'])) {
-                $estServisId = DB::table('detail_estimasi_servis as des')
-                    ->join('estimasi_servis as es', 'es.id_estimasi', '=', 'des.id_estimasi')
-                    ->where('des.id_detail_estimasi', $validated['id_detail_estimasi'])
-                    ->value('es.id_servis');
-                if ($estServisId !== $idServis) {
-                    throw new Exception('Detail estimasi tidak berasal dari servis yang sama.');
+            if ($estimate || !empty($validated['id_detail_estimasi'])) {
+                $detail = DB::table('detail_estimasi_servis')
+                    ->where('id_estimasi', $estimate?->id_estimasi)->where('jenis_biaya', 'sparepart')
+                    ->where('id_barang', $item)->where('id_detail_estimasi', $validated['id_detail_estimasi'] ?? null)->first();
+                if (!$detail || $qtySetuju > $detail->jumlah) {
+                    $reject('Barang dan jumlah harus sesuai estimasi terbaru yang disetujui.');
+                }
+                if (DB::table('kebutuhan_sparepart_servis')->where('id_detail_estimasi', $detail->id_detail_estimasi)->exists()) {
+                    $reject('Kebutuhan untuk rincian estimasi ini sudah dicatat.');
                 }
             }
 
-            $user = Auth::user();
-            $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
-            $qtyButuh = (int) $validated['jumlah_dibutuhkan'];
-            $qtySetuju = isset($validated['jumlah_disetujui']) ? (int) $validated['jumlah_disetujui'] : $qtyButuh;
+            $stock = (int) DB::table('persediaan_lokasi as p')
+                ->join('lokasi_penyimpanan as l', 'l.id_lokasi', 'p.id_lokasi')
+                ->where('l.id_cabang', $servis->id_cabang)->where('l.is_active', 1)
+                ->where('p.id_barang', $item)->sum('p.jumlah_stok');
+            $number = $servis->nomor_servis ?: $idServis;
+            $requests = DB::table('detail_pengajuan_kebutuhan as d')
+                ->join('pengajuan_kebutuhan as p', 'p.id_pengajuan', 'd.id_pengajuan')
+                ->where('p.id_cabang_pemohon', $servis->id_cabang)->where('d.id_barang', $item)
+                ->whereIn('p.status', ['diajukan', 'dalam pemenuhan']);
+            $existing = (clone $requests)->pluck('p.alasan')
+                ->contains(fn ($reason) => $this->serviceReference($reason) === $number);
+            $message = 'Kebutuhan sparepart servis berhasil dicatat.';
+            if ($request->boolean('ajukan')) {
+                if ($existing || !empty($validated['id_baris_pengajuan']) || !empty($validated['id_transfer'])) {
+                    $reject('Sudah ada pengajuan atau transfer. Pilih rujukan yang ada.');
+                }
+                if ($qtySetuju <= $stock) {
+                    $reject('Tidak ada kekurangan stok. Muat ulang untuk melihat saldo terbaru.');
+                }
+                [$ref, $validated['id_baris_pengajuan']] = PengajuanKebutuhanService::buat([
+                    'id_barang' => $item,
+                    'jumlah' => $qtySetuju - $stock,
+                    'lokasi_pemohon' => DB::table('toko')->where('id_toko', $servis->id_cabang)->value('nama_toko'),
+                    'id_cabang_pemohon' => $servis->id_cabang,
+                    'alasan' => "Kebutuhan servis {$number}",
+                ]);
+                $request->attributes->set('pengajuan_servis', $ref);
+                $message = "Kebutuhan dicatat dan pengajuan {$ref} dikirim ke gudang.";
+            } elseif (!empty($validated['id_baris_pengajuan'])) {
+                $link = $requests->where('d.id_baris_pengajuan', $validated['id_baris_pengajuan'])
+                    ->lockForUpdate()->first(['p.alasan', 'p.id_transfer']);
+                $ref = $this->serviceReference($link?->alasan);
+                if (!$link || (($existing || $ref) && $ref !== $number)) {
+                    $reject('Pilih pengajuan aktif untuk barang dan servis ini.');
+                }
+                if ($link->id_transfer) {
+                    $validated['id_transfer'] = $link->id_transfer;
+                }
+            } elseif ($existing && $stock < $qtySetuju) {
+                $reject('Hubungkan pengajuan yang sudah ada untuk servis ini.');
+            }
+            if (!empty($validated['id_transfer']) && !DB::table('transfer_barang')
+                ->where('id_transfer', $validated['id_transfer'])->where('id_cabang_tujuan', $servis->id_cabang)
+                ->where('id_barang', $item)->exists()) {
+                $reject('Transfer harus sesuai cabang dan barang servis.');
+            }
 
             DB::table('kebutuhan_sparepart_servis')->insert([
                 'id_kebutuhan_sparepart' => substr('KSP-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
@@ -884,7 +1026,7 @@ class ServisController extends Controller
                 'id_detail_estimasi' => !empty($validated['id_detail_estimasi']) ? $validated['id_detail_estimasi'] : null,
                 'jumlah_dibutuhkan' => $qtyButuh,
                 'jumlah_disetujui' => $qtySetuju,
-                'status_pemenuhan' => $qtySetuju > 0 ? 'tersedia' : 'menunggu',
+                'status_pemenuhan' => $qtySetuju > 0 && $stock >= $qtySetuju ? 'tersedia' : 'menunggu',
                 'id_transfer' => !empty($validated['id_transfer']) ? $validated['id_transfer'] : null,
                 'id_baris_pengajuan' => !empty($validated['id_baris_pengajuan']) ? $validated['id_baris_pengajuan'] : null,
                 'id_teknisi' => $validUser,
@@ -893,10 +1035,10 @@ class ServisController extends Controller
                 'updated_at' => now(),
             ]);
 
-            return redirect()->back()->with('success', 'Kebutuhan sparepart servis berhasil dicatat.');
-        } catch (Exception $e) {
-            return redirect()->back()->with('error', $e->getMessage());
-        }
+            return $message;
+        });
+
+        return back()->with('success', $message);
     }
 
     public function pakaiSparepart(Request $request, $idKebutuhan)
@@ -930,7 +1072,7 @@ class ServisController extends Controller
                     ->where('id_kebutuhan_sparepart', $idKebutuhan)
                     ->sum('jumlah_dipakai');
 
-                $batas = $keb->jumlah_disetujui > 0 ? $keb->jumlah_disetujui : $keb->jumlah_dibutuhkan;
+                $batas = (int) ($keb->jumlah_disetujui ?? $keb->jumlah_dibutuhkan);
                 $jumlahPakai = (int) $validated['jumlah_dipakai'];
 
                 if ($sudahDipakai + $jumlahPakai > $batas) {
@@ -968,7 +1110,7 @@ class ServisController extends Controller
                 );
 
                 $totalBaru = $sudahDipakai + $jumlahPakai;
-                $statusBaru = $totalBaru >= $keb->jumlah_dibutuhkan ? 'terpenuhi' : 'terpenuhi_sebagian';
+                $statusBaru = $totalBaru >= $batas ? 'terpenuhi' : 'terpenuhi_sebagian';
                 DB::table('kebutuhan_sparepart_servis')->where('id_kebutuhan_sparepart', $idKebutuhan)->update([
                     'status_pemenuhan' => $statusBaru,
                     'updated_at' => now(),
@@ -977,7 +1119,8 @@ class ServisController extends Controller
 
             return redirect()->back()->with('success', 'Pemakaian sparepart dikonfirmasi dan stok berhasil dipotong.');
         } catch (Exception $e) {
-            return redirect()->back()->with('error', $e->getMessage());
+            return back()->withErrors(['sparepart' => $e instanceof \Illuminate\Database\QueryException
+                ? 'Pemakaian gagal disimpan. Periksa ulang saldo.' : $e->getMessage()]);
         }
     }
 
@@ -1101,13 +1244,16 @@ class ServisController extends Controller
         $validated = $request->validate([
             'id_estimasi' => 'nullable|string|exists:estimasi_servis,id_estimasi',
             'jenis_peristiwa' => 'required|in:kirim_nota,koreksi,kirim_ulang,konfirmasi_biaya',
-            'catatan_koreksi' => 'nullable|string',
+            'catatan_koreksi' => 'required_if:jenis_peristiwa,koreksi|nullable|string',
             'biaya_akhir' => 'nullable|numeric|min:0',
         ]);
 
+        $kasir = $request->user()->role === 'penjualan';
+        abort_if($kasir && $validated['jenis_peristiwa'] !== 'koreksi', 403);
         try {
             if (!empty($validated['id_estimasi'])) {
-                $est = DB::table('estimasi_servis')->where('id_estimasi', $validated['id_estimasi'])->first();
+                $est = DB::table('estimasi_servis')->where('id_estimasi', $validated['id_estimasi'])
+                    ->where('nomor_versi', DB::table('estimasi_servis')->where('id_servis', $idServis)->max('nomor_versi'))->first();
                 if (!$est || $est->id_servis !== $idServis) {
                     throw new Exception('Estimasi yang dirujuk tidak berasal dari servis yang sama.');
                 }
@@ -1116,18 +1262,29 @@ class ServisController extends Controller
             $user = Auth::user();
             $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
 
-            DB::table('riwayat_verifikasi_biaya_servis')->insert([
-                'id_verifikasi' => substr('VER-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
-                'id_servis' => $idServis,
-                'id_estimasi' => !empty($validated['id_estimasi']) ? $validated['id_estimasi'] : null,
-                'jenis_peristiwa' => $validated['jenis_peristiwa'],
-                'catatan_koreksi' => $validated['catatan_koreksi'] ?? null,
-                'biaya_akhir' => $validated['biaya_akhir'] ?? null,
-                'id_petugas' => $validUser,
-                'waktu_peristiwa' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use ($validated, $idServis, $validUser) {
+                if ($validated['jenis_peristiwa'] === 'koreksi') {
+                    $invoice = DB::table('tagihan_servis')->where('id_servis', $idServis)->lockForUpdate()->first();
+                    if (!$invoice || $invoice->status_tagihan !== 'belum_dibayar') {
+                        throw new Exception('Hanya tagihan yang belum dibayar dapat dikembalikan.');
+                    }
+                    DB::table('tagihan_servis')->where('id_servis', $idServis)->update(['status_tagihan' => 'koreksi', 'updated_at' => now()]);
+                    $validated['biaya_akhir'] = $invoice->total_tagihan;
+                    $validated['id_estimasi'] = $invoice->id_estimasi_disetujui;
+                }
+                DB::table('riwayat_verifikasi_biaya_servis')->insert([
+                    'id_verifikasi' => substr('VER-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
+                    'id_servis' => $idServis,
+                    'id_estimasi' => !empty($validated['id_estimasi']) ? $validated['id_estimasi'] : null,
+                    'jenis_peristiwa' => $validated['jenis_peristiwa'],
+                    'catatan_koreksi' => $validated['catatan_koreksi'] ?? null,
+                    'biaya_akhir' => $validated['biaya_akhir'] ?? null,
+                    'id_petugas' => $validUser,
+                    'waktu_peristiwa' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
 
             return redirect()->back()->with('success', 'Peristiwa verifikasi biaya servis berhasil dicatat.');
         } catch (Exception $e) {
@@ -1151,19 +1308,16 @@ class ServisController extends Controller
 
         try {
             DB::transaction(function () use ($idServis, $servis, $validated) {
+                DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
                 if (DB::table('tagihan_servis')->where('id_servis', $idServis)->exists()) {
                     throw new Exception('Tagihan final untuk servis ini sudah diterbitkan (maksimal 1 tagihan final per servis).');
                 }
 
-                if (!empty($validated['id_estimasi_disetujui'])) {
-                    $est = DB::table('estimasi_servis')->where('id_estimasi', $validated['id_estimasi_disetujui'])->first();
-                    if (!$est || $est->id_servis !== $idServis) {
-                        throw new Exception('Estimasi yang dirujuk tidak berasal dari servis yang sama.');
-                    }
-                    if ($est->status_estimasi !== 'disetujui' && $est->keputusan_pelanggan !== 'setuju') {
-                        throw new Exception('Estimasi yang dirujuk pada tagihan harus berstatus disetujui.');
-                    }
+                $est = $this->assertLatestEstimateApprovedIfPresent($idServis);
+                if (!empty($validated['id_estimasi_disetujui']) && $validated['id_estimasi_disetujui'] !== $est?->id_estimasi) {
+                    throw new Exception('Tagihan harus merujuk estimasi terbaru yang disetujui.');
                 }
+                $validated['id_estimasi_disetujui'] = $est?->id_estimasi;
 
                 $user = Auth::user();
                 $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
@@ -1171,6 +1325,9 @@ class ServisController extends Controller
                 $jasa = (float) $validated['biaya_jasa'];
                 $sp = (float) $validated['biaya_sparepart'];
                 $total = $jasa + $sp;
+                if ($est && $total > (float) $est->total_estimasi) {
+                    throw new Exception('Tagihan melebihi estimasi yang telah disetujui.');
+                }
                 $noTagihan = (bool) ($validated['tidak_ada_tagihan'] ?? false);
                 $statusTagihan = ($noTagihan || $total == 0.0) ? 'tidak_ada_tagihan' : 'belum_dibayar';
 
@@ -1238,6 +1395,9 @@ class ServisController extends Controller
                     throw new Exception('Data tagihan servis tidak ditemukan.');
                 }
 
+                if ($tagihan->status_tagihan === 'koreksi') {
+                    throw new Exception('Tunggu nota dikirim ulang oleh teknisi.');
+                }
                 if ($tagihan->status_tagihan === 'lunas' || DB::table('pembayaran_servis')->where('id_tagihan_servis', $idTagihan)->exists()) {
                     throw new Exception('Tagihan servis ini sudah dibayar lunas.');
                 }
@@ -1306,11 +1466,25 @@ class ServisController extends Controller
 
         try {
             DB::transaction(function () use ($idServis, $validated) {
+                DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
                 if (DB::table('penyerahan_unit')->where('id_servis', $idServis)->exists()) {
                     throw new Exception('Unit untuk servis ini sudah diserahkan sebelumnya.');
                 }
 
                 $tagihan = DB::table('tagihan_servis')->where('id_servis', $idServis)->first();
+                if (!$tagihan) {
+                    $latest = DB::table('estimasi_servis')->where('id_servis', $idServis)->orderByDesc('nomor_versi')->first();
+                    if ($latest?->status_estimasi !== 'ditolak' || DB::table('tindakan_perbaikan')->where('id_servis', $idServis)->exists()
+                        || DB::table('pemakaian_sparepart_servis as p')->join('kebutuhan_sparepart_servis as k', 'k.id_kebutuhan_sparepart', '=', 'p.id_kebutuhan_sparepart')->where('k.id_servis', $idServis)->exists()) {
+                        throw new Exception('Tagihan atau penolakan estimasi sebelum pengerjaan diperlukan.');
+                    }
+                    $validated['durasi_hari'] = 0;
+                    $validated['durasi_garansi'] = $validated['cakupan_garansi'] = $validated['ketentuan_garansi'] = null;
+                }
+                if ($tagihan && DB::table('pemeriksaan_akhir_servis')->where('id_servis', $idServis)
+                    ->orderByDesc('waktu_pemeriksaan')->value('status_kelulusan') !== 'lulus') {
+                    throw new Exception('Unit belum lulus pemeriksaan akhir.');
+                }
                 if ($tagihan && !in_array($tagihan->status_tagihan, ['lunas', 'tidak_ada_tagihan'])) {
                     throw new Exception('Penyerahan unit ditolak: tagihan servis belum berstatus lunas.');
                 }
@@ -1324,7 +1498,7 @@ class ServisController extends Controller
 
                 $tglAkhirGaransi = null;
                 if (!empty($validated['durasi_hari']) && (int) $validated['durasi_hari'] > 0) {
-                    $tglAkhirGaransi = $waktuSerah->copy()->addDays((int) $validated['durasi_hari'])->format('Y-m-d');
+                    $tglAkhirGaransi = $waktuSerah->copy()->addDays((int) $validated['durasi_hari'] - 1)->format('Y-m-d');
                 }
 
                 DB::table('penyerahan_unit')->insert([

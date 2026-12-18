@@ -70,59 +70,63 @@ export default function LaporanPembelian({ cabangList = [], rows = [], penerimaa
 
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                     <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 font-bold text-sm">Daftar Pesanan Pembelian (PO)</div>
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                            <tr>
-                                <th className="px-6 py-3">Nomor PO</th>
-                                <th className="px-6 py-3">Tanggal</th>
-                                <th className="px-6 py-3">Supplier</th>
-                                <th className="px-6 py-3">Cabang Penerima</th>
-                                <th className="px-6 py-3">Status</th>
-                                <th className="px-6 py-3 text-right">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {rows.map((r: any) => (
-                                <tr key={r.id_pembelian}>
-                                    <td className="px-6 py-3 font-mono text-xs font-bold">{r.nomor_pesanan || r.id_pembelian}</td>
-                                    <td className="px-6 py-3 text-xs">{r.tanggal_pembelian}</td>
-                                    <td className="px-6 py-3">{r.nama_supplier || '-'}</td>
-                                    <td className="px-6 py-3 text-xs">{r.nama_cabang_penerima || '-'}</td>
-                                    <td className="px-6 py-3 text-xs font-semibold">{r.status}</td>
-                                    <td className="px-6 py-3 text-right font-bold">Rp {Number(r.total_pembelian || 0).toLocaleString('id-ID')}</td>
+                    <div className="overflow-x-auto print:overflow-visible">
+                        <table className="w-full text-sm text-left">
+                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                <tr>
+                                    <th className="px-6 py-3">Nomor PO</th>
+                                    <th className="px-6 py-3">Tanggal</th>
+                                    <th className="px-6 py-3">Supplier</th>
+                                    <th className="px-6 py-3">Cabang Penerima</th>
+                                    <th className="px-6 py-3">Status</th>
+                                    <th className="px-6 py-3 text-right">Total</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {rows.map((r: any) => (
+                                    <tr key={r.id_pembelian}>
+                                        <td className="px-6 py-3 font-mono text-xs font-bold">{r.nomor_pesanan || r.id_pembelian}</td>
+                                        <td className="px-6 py-3 text-xs">{r.tanggal_pembelian}</td>
+                                        <td className="px-6 py-3">{r.nama_supplier || '-'}</td>
+                                        <td className="px-6 py-3 text-xs">{r.nama_cabang_penerima || '-'}</td>
+                                        <td className="px-6 py-3 text-xs font-semibold">{r.status}</td>
+                                        <td className="px-6 py-3 text-right font-bold">Rp {Number(r.total_pembelian || 0).toLocaleString('id-ID')}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {penerimaans.length > 0 && (
                     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                         <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 font-bold text-sm">Riwayat Penerimaan Fisik</div>
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                                <tr>
-                                    <th className="px-6 py-3">ID Penerimaan</th>
-                                    <th className="px-6 py-3">PO / Barang</th>
-                                    <th className="px-6 py-3 text-center">Datang</th>
-                                    <th className="px-6 py-3 text-center">Layak</th>
-                                    <th className="px-6 py-3 text-center">Ditolak</th>
-                                    <th className="px-6 py-3">Lokasi</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {penerimaans.map((p: any) => (
-                                    <tr key={p.id_penerimaan}>
-                                        <td className="px-6 py-3 font-mono text-xs">{p.id_penerimaan}</td>
-                                        <td className="px-6 py-3 text-xs">{p.id_pembelian} — {p.nama_barang}</td>
-                                        <td className="px-6 py-3 text-center">{p.jumlah_diterima}</td>
-                                        <td className="px-6 py-3 text-center text-emerald-700 font-bold">{p.jumlah_layak}</td>
-                                        <td className="px-6 py-3 text-center text-rose-600">{p.jumlah_ditolak}</td>
-                                        <td className="px-6 py-3 text-xs">{p.lokasi_penerimaan}</td>
+                        <div className="overflow-x-auto print:overflow-visible">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                    <tr>
+                                        <th className="px-6 py-3">ID Penerimaan</th>
+                                        <th className="px-6 py-3">PO / Barang</th>
+                                        <th className="px-6 py-3 text-center">Datang</th>
+                                        <th className="px-6 py-3 text-center">Layak</th>
+                                        <th className="px-6 py-3 text-center">Ditolak</th>
+                                        <th className="px-6 py-3">Lokasi</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {penerimaans.map((p: any) => (
+                                        <tr key={p.id_penerimaan}>
+                                            <td className="px-6 py-3 font-mono text-xs">{p.id_penerimaan}</td>
+                                            <td className="px-6 py-3 text-xs">{p.id_pembelian} — {p.nama_barang}</td>
+                                            <td className="px-6 py-3 text-center">{p.jumlah_diterima}</td>
+                                            <td className="px-6 py-3 text-center text-emerald-700 font-bold">{p.jumlah_layak}</td>
+                                            <td className="px-6 py-3 text-center text-rose-600">{p.jumlah_ditolak}</td>
+                                            <td className="px-6 py-3 text-xs">{p.lokasi_penerimaan}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 )}
             </div>

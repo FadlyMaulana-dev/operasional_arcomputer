@@ -30,6 +30,7 @@ interface ServisRow {
     nama_cabang?: string;
     keluhan: string;
     status_servis: string;
+    estimasi_waktu?: string;
     biaya_jasa: number;
     id_tagihan_servis?: string;
     total_tagihan?: number;
@@ -165,7 +166,7 @@ export default function ServisIndex({
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <form onSubmit={handleSearch} className="relative">
                             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
@@ -173,7 +174,7 @@ export default function ServisIndex({
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari nomor servis, pelanggan, perangkat..."
-                                className="pl-9 pr-4 py-2 w-[320px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                className="pl-9 pr-4 py-2 w-full sm:w-[320px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                             />
                         </form>
                         <span className="text-sm text-slate-500 font-medium">{servis.length} order servis</span>
@@ -216,6 +217,9 @@ export default function ServisIndex({
                                             <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold border ${statusColor[s.status_servis] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                                                 {s.status_servis}
                                             </span>
+                                    {s.estimasi_waktu && <div className="text-xs mt-1">{s.estimasi_waktu}</div>}
+                                    {['Menunggu', 'Proses', 'Dikerjakan'].includes(s.status_servis) && (s.estimasi_waktu?.match(/ · (\d{4}-\d\d-\d\d)$/)?.[1] ?? '9999') < format(new Date(), 'yyyy-MM-dd') &&
+                                        <strong className="text-xs text-red-700">Melewati target</strong>}
                                         </td>
                                         <td className="px-6 py-4 text-center text-xs">
                                             <div className="flex flex-col items-center gap-1">

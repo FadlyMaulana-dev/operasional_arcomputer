@@ -1,4 +1,6 @@
+import { PhoneInput } from '@/components/phone-input';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Head, router } from '@inertiajs/react';
 import {
     Truck, Search, Plus, Edit3, Trash2, Power, Phone,
@@ -18,6 +20,7 @@ interface SupplierItem {
     is_active: boolean;
     alamat?: string;
     no_hp?: string;
+    email?: string | null;
     total_transaksi: number;
     total_nominal_pembelian: number;
     pembelian_terakhir?: string;
@@ -35,8 +38,13 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
     const [editItem, setEditItem] = useState<SupplierItem | null>(null);
     const [viewRiwayatItem, setViewRiwayatItem] = useState<SupplierItem | null>(null);
 
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const showErrors = (messages: Record<string, string>) => {
+        setErrors(messages);
+        toast.error(Object.values(messages).join(' '));
+    };
     const [form, setForm] = useState({
-        id_supplier: '',
+        email: '',
         nama_supplier: '',
         no_hp: '',
         alamat: '',
@@ -49,9 +57,9 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
     };
 
     const openAddModal = () => {
-        const nextId = 'SUP-' + String(supplier.length + 1).padStart(3, '0');
+        setErrors({});
         setForm({
-            id_supplier: nextId,
+            email: '',
             nama_supplier: '',
             no_hp: '',
             alamat: '',
@@ -61,9 +69,10 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
     };
 
     const openEditModal = (item: SupplierItem) => {
+        setErrors({});
         setEditItem(item);
         setForm({
-            id_supplier: item.id_supplier,
+            email: item.email || '',
             nama_supplier: item.nama_supplier,
             no_hp: item.no_hp || '',
             alamat: item.alamat || '',
@@ -74,7 +83,11 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         router.post('/supplier', form, {
-            onSuccess: () => setIsAddOpen(false)
+            onError: showErrors,
+            onSuccess: () => {
+                setSearch('');
+                setIsAddOpen(false);
+            }
         });
     };
 
@@ -82,6 +95,7 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
         e.preventDefault();
         if (!editItem) return;
         router.put(`/supplier/${editItem.id_supplier}`, form, {
+            onError: showErrors,
             onSuccess: () => setEditItem(null)
         });
     };
@@ -130,11 +144,16 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
                                 type="text"
-                                placeholder="Cari nama supplier, telepon, alamat..."
+                                placeholder="Cari nama, telepon, email, alamat..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 className="pl-9 pr-4 py-2 w-full border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                             />
+                            {filters.search && (
+                                <button type="button" aria-label="Hapus filter supplier" className="absolute right-2 top-2 text-slate-500" onClick={() => router.get('/supplier')}>
+                                    <X size={18} />
+                                </button>
+                            )}
                         </form>
                         <div className="text-sm text-slate-500 font-medium">
                             {supplier.length} Supplier Terdaftar
@@ -148,6 +167,7 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                                     <th className="px-6 py-4">ID Supplier</th>
                                     <th className="px-6 py-4">Nama Supplier</th>
                                     <th className="px-6 py-4">Kontak (HP/WA)</th>
+                                    <th className="px-6 py-4">Email</th>
                                     <th className="px-6 py-4">Alamat</th>
                                     <th className="px-6 py-4 text-center">Riwayat Pembelian</th>
                                     <th className="px-6 py-4 text-center">Status</th>
@@ -167,6 +187,7 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                                                 {s.no_hp || '-'}
                                             </div>
                                         </td>
+                                        <td className="px-6 py-4 text-xs text-slate-600">{s.email || '-'}</td>
                                         <td className="px-6 py-4 text-slate-500 text-xs max-w-xs truncate">
                                             {s.alamat || '-'}
                                         </td>
@@ -223,7 +244,7 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                                 ))}
                                 {supplier.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                                        <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
                                             Belum ada data supplier.
                                         </td>
                                     </tr>
@@ -298,7 +319,7 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                 {/* Modal Tambah / Ubah */}
                 {(isAddOpen || editItem) && (
                     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+                        <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
                             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                                 <h3 className="font-bold text-slate-900 text-lg">
                                     {isAddOpen ? 'Tambah Supplier Baru' : `Ubah Supplier (${editItem?.id_supplier})`}
@@ -311,28 +332,57 @@ export default function SupplierIndex({ supplier = [], filters = {} }: Props) {
                                 </button>
                             </div>
 
-                            <form onSubmit={isAddOpen ? handleCreate : handleUpdate} className="p-6 space-y-4">
+                            <form noValidate onSubmit={isAddOpen ? handleCreate : handleUpdate} className="p-6 space-y-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Supplier / PT</label>
                                     <input
                                         type="text"
                                         value={form.nama_supplier}
-                                        onChange={(e) => setForm({ ...form, nama_supplier: e.target.value })}
+                                        onChange={(e) => {
+                                            setErrors({ ...errors, nama_supplier: '' });
+                                            setForm({ ...form, nama_supplier: e.target.value });
+                                        }}
                                         placeholder="Contoh: PT Surya Komputindo"
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                         required
                                     />
+                                    {errors.nama_supplier && <p role="alert" className="mt-1 text-sm text-red-600">{errors.nama_supplier}</p>}
+                                    {errors.nama_supplier && form.nama_supplier.trim() && (
+                                        <button type="button" className="mt-2 text-sm font-semibold text-blue-700 underline"
+                                            onClick={() => router.get('/supplier', { search: form.nama_supplier.trim() }, { preserveState: false })}>
+                                            Cari supplier di daftar
+                                        </button>
+                                    )}
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nomor Kontak / WhatsApp</label>
-                                    <input
-                                        type="text"
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nomor Kontak / WhatsApp (wajib)</label>
+                                    <PhoneInput
+                                        supplier
                                         value={form.no_hp}
-                                        onChange={(e) => setForm({ ...form, no_hp: e.target.value })}
+                                        onValue={(value) => {
+                                            setErrors({ ...errors, no_hp: '' });
+                                            setForm({ ...form, no_hp: value });
+                                        }}
                                         placeholder="Contoh: 081234567890"
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                     />
+                                    {errors.no_hp && <p role="alert" className="mt-1 text-sm text-red-600">{errors.no_hp}</p>}
+                                </div>
+                                <div>
+                                    <label htmlFor="supplier-email" className="block text-xs font-semibold text-slate-700 mb-1">Email (opsional)</label>
+                                    <input
+                                        id="supplier-email"
+                                        type="email"
+                                        value={form.email}
+                                        onChange={(e) => {
+                                            setErrors({ ...errors, email: '' });
+                                            setForm({ ...form, email: e.target.value });
+                                        }}
+                                        placeholder="supplier@example.com"
+                                        className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                    />
+                                    {errors.email && <p role="alert" className="mt-1 text-sm text-red-600">{errors.email}</p>}
                                 </div>
 
                                 <div>

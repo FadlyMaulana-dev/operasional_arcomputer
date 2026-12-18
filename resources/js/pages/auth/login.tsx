@@ -28,13 +28,14 @@ type Props = {
     canResetPassword: boolean;
 };
 
-type Role = 'pemilik' | 'gudang' | 'service' | 'penjualan';
+type Role = 'admin' | 'pemilik' | 'gudang' | 'service' | 'penjualan';
 
 const roleList = [
+    { id: 'admin' as Role, label: 'Admin', desc: 'Kelola operasional, pengguna, dan laporan seluruh cabang.', icon: Store },
     {
         id: 'pemilik' as Role,
         label: 'Pemilik',
-        desc: 'Kontrol keuangan, persetujuan pengadaan, dan audit sistem.',
+        desc: 'Ringkasan usaha dan persetujuan pembelian, transfer, serta opname.',
         icon: Shield,
     },
     {
@@ -127,16 +128,7 @@ const css = `
 .arl-hero > *:not(.arl-traces) { position: relative; z-index: 1; }
 
 .arl-brand { display: flex; align-items: center; gap: 12px; }
-.arl-logo {
-    width: 46px;
-    height: 46px;
-    display: grid;
-    place-items: center;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-}
-.arl-logo svg { width: 34px; height: 34px; }
+.arl-logo, .arl-logo img { width: 46px; height: 46px; }
 .arl-brand-name { font-weight: 700; font-size: 18px; line-height: 1.1; letter-spacing: -0.01em; }
 .arl-brand-sub { margin-top: 3px; font-size: 13px; color: rgba(255, 255, 255, 0.78); }
 
@@ -365,8 +357,14 @@ const css = `
     .arl-preview .arl-card { animation: arl-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
     .arl-preview .arl-card-service { animation-delay: 0.18s; }
 }
+@media (max-width: 479px) {
+    .arl-role { flex-direction: row; align-items: center; padding: 9px; gap: 7px; }
+    .arl-role:last-child { grid-column: 1 / -1; }
+}
 @media (min-width: 480px) {
-    .arl-roles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .arl-roles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .arl-role { align-items: center; padding-inline: 4px; }
+    .arl-role-name { font-size: 13px; }
 }
 @keyframes arl-rise {
     from { opacity: 0; transform: translateY(18px); }
@@ -378,7 +376,7 @@ const css = `
 `;
 
 export default function Login({ status, canResetPassword }: Props) {
-    const [selectedRole, setSelectedRole] = useState<Role>('pemilik');
+    const [selectedRole, setSelectedRole] = useState<Role>('admin');
     const [mounted, setMounted] = useState(false);
     const currentYear = new Date().getFullYear();
     const activeRole = roleList.find((r) => r.id === selectedRole) ?? roleList[0];
@@ -442,7 +440,7 @@ export default function Login({ status, canResetPassword }: Props) {
 
                     <div className="arl-brand">
                         <div className="arl-logo">
-                            <AppLogoIcon />
+                            <AppLogoIcon alt="" />
                         </div>
                         <div>
                             <div className="arl-brand-name">AR Computer</div>

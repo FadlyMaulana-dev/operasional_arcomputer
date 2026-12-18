@@ -47,15 +47,14 @@ class PenggunaController extends Controller
 
     public function store(Request $request)
     {
-        if (Auth::user()?->role !== 'pemilik') {
-            return redirect()->back()->with('error', 'Akses ditolak: hanya Pemilik yang dapat mengelola akun pengguna.');
-        }
+        abort_unless(in_array(Auth::user()?->role, ['pemilik', 'admin'], true), 403);
 
+        abort_if(Auth::user()->role === 'admin' && $request->input('role') === 'pemilik', 403);
         $validated = $request->validate([
             'username' => 'required|string|max:50|unique:pengguna,username',
             'password' => 'required|string|min:6',
-            'role' => 'required|in:pemilik,gudang,penjualan,service',
-            'id_cabang' => 'exclude_if:role,pemilik|required|string|exists:toko,id_toko,is_active,1',
+            'role' => 'required|in:pemilik,admin,gudang,penjualan,service',
+            'id_cabang' => 'exclude_if:role,pemilik,admin|required|string|exists:toko,id_toko,is_active,1',
         ]);
 
         $last = DB::table('pengguna')->orderBy('id_pengguna', 'desc')->value('id_pengguna');
@@ -81,23 +80,23 @@ class PenggunaController extends Controller
 
     public function update(Request $request, $idPengguna)
     {
-        if (Auth::user()?->role !== 'pemilik') {
-            return redirect()->back()->with('error', 'Akses ditolak: hanya Pemilik yang dapat mengubah akun pengguna.');
-        }
+        abort_unless(in_array(Auth::user()?->role, ['pemilik', 'admin'], true), 403);
 
         $pengguna = DB::table('pengguna')->where('id_pengguna', $idPengguna)->first();
+        abort_if(Auth::user()->role === 'admin' && $pengguna?->role === 'pemilik', 403);
         if (!$pengguna) {
             return redirect()->back()->with('error', 'Data pengguna tidak ditemukan.');
         }
 
+        abort_if(Auth::user()->role === 'admin' && $request->input('role') === 'pemilik', 403);
         $validated = $request->validate([
             'username' => "required|string|max:50|unique:pengguna,username,{$idPengguna},id_pengguna",
-            'role' => 'required|in:pemilik,gudang,penjualan,service',
-            'id_cabang' => 'exclude_if:role,pemilik|required|string|exists:toko,id_toko,is_active,1',
+            'role' => 'required|in:pemilik,admin,gudang,penjualan,service',
+            'id_cabang' => 'exclude_if:role,pemilik,admin|required|string|exists:toko,id_toko,is_active,1',
             'password' => 'nullable|string|min:6',
         ]);
 
-        if (Auth::id() === $idPengguna && $validated['role'] !== 'pemilik') {
+        if (Auth::id() === $idPengguna && $validated['role'] !== Auth::user()->role) {
             return back()->withErrors(['role' => 'Peran akun sendiri tidak dapat diubah.']);
         }
         $update = [
@@ -121,15 +120,14 @@ class PenggunaController extends Controller
 
     public function destroy($idPengguna)
     {
-        if (Auth::user()?->role !== 'pemilik') {
-            return redirect()->back()->with('error', 'Akses ditolak.');
-        }
+        abort_unless(in_array(Auth::user()?->role, ['pemilik', 'admin'], true), 403);
 
         if (Auth::user()?->id_pengguna === $idPengguna) {
             return redirect()->back()->with('error', 'Tidak dapat menghapus akun yang sedang digunakan.');
         }
 
         $target = DB::table('pengguna')->where('id_pengguna', $idPengguna)->first();
+        abort_if(Auth::user()->role === 'admin' && $target?->role === 'pemilik', 403);
         if (!$target) {
             return redirect()->back()->with('error', 'Pengguna tidak ditemukan.');
         }

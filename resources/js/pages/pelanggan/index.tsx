@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { toast } from 'sonner';
 import { Users, Search, UserPlus, Laptop, Trash2, Edit3, Plus, X } from 'lucide-react';
+
+import { PhoneInput } from '@/components/phone-input';
 
 interface PerangkatItem {
     id_perangkat: string;
@@ -53,12 +56,19 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
         router.get('/pelanggan', { search }, { preserveState: true });
     };
 
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const showErrors = (messages: Record<string, string>) => {
+        setErrors(messages);
+        toast.error(Object.values(messages).join(' '));
+    };
     const openAdd = () => {
+        setErrors({});
         setForm({ nama_pelanggan: '', no_hp: '', email: '', alamat: '' });
         setIsAddOpen(true);
     };
 
     const openEdit = (p: PelangganItem) => {
+        setErrors({});
         setForm({
             nama_pelanggan: p.nama_pelanggan,
             no_hp: p.no_hp || '',
@@ -72,11 +82,13 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
         e.preventDefault();
         if (editItem) {
             router.put(`/pelanggan/${editItem.id_pelanggan}`, form, {
+                onError: showErrors,
                 onSuccess: () => setEditItem(null),
             });
         } else {
             router.post('/pelanggan', form, {
-                onSuccess: () => setIsAddOpen(false),
+                onError: showErrors,
+                onSuccess: () => { setSearch(''); setIsAddOpen(false); },
             });
         }
     };
@@ -111,7 +123,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Data Pelanggan & Perangkat</h1>
-                        <p className="text-sm text-slate-500 mt-1">Kelola pelanggan serta daftar perangkat (Laptop/PC/Printer) milik pelanggan untuk riwayat servis.</p>
+                        <p className="text-sm text-slate-500 mt-1">Untuk pembelian tanpa data pribadi, pilih Pembeli Umum di kasir. Pendaftaran pelanggan bersifat opsional untuk penjualan.</p>
                     </div>
                     <button
                         onClick={openAdd}
@@ -122,7 +134,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <form onSubmit={handleSearch} className="relative">
                             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
@@ -130,7 +142,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari pelanggan, HP, email..."
-                                className="pl-9 pr-4 py-2 w-[300px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                className="pl-9 pr-4 py-2 w-full sm:w-[300px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                             />
                         </form>
                         <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -156,7 +168,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                     <tr key={p.id_pelanggan} className="hover:bg-slate-50 transition-colors align-top">
                                         <td className="px-6 py-4 font-mono text-xs text-slate-500">{p.id_pelanggan}</td>
                                         <td className="px-6 py-4">
-                                            <div className="font-semibold text-slate-900">{p.nama_pelanggan}</div>
+                                            <Link href={`/pelanggan/${encodeURIComponent(p.id_pelanggan)}`} className="font-semibold text-blue-700 hover:underline">{p.nama_pelanggan}</Link>
                                             <div className="text-xs text-slate-500 mt-0.5 max-w-[240px] truncate">{p.alamat ?? '-'}</div>
                                         </td>
                                         <td className="px-6 py-4 text-xs text-slate-600">
@@ -193,6 +205,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-1.5">
+                                                <Link href={`/pelanggan/${encodeURIComponent(p.id_pelanggan)}`} className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100">Detail</Link>
                                                 <button onClick={() => openEdit(p)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                                                     <Edit3 className="w-4 h-4" />
                                                 </button>
@@ -216,7 +229,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                 {/* Modal Tambah / Edit Pelanggan */}
                 {(isAddOpen || editItem) && (
                     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+                        <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
                             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                                 <h3 className="font-bold text-slate-900 text-lg">
                                     {editItem ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru'}
@@ -225,13 +238,15 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
-                            <form onSubmit={handleSave} className="p-6 space-y-4">
+                            <form noValidate onSubmit={handleSave} className="p-6 space-y-4">
+                                <p className="text-xs text-slate-600">Hanya nama yang wajib diisi. Nomor HP, email dan alamat opsional.</p>
+                                {errors.nama_pelanggan && <p role="alert" className="text-sm text-red-700">{errors.nama_pelanggan}</p>}
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Pelanggan</label>
                                     <input
                                         type="text"
                                         value={form.nama_pelanggan}
-                                        onChange={(e) => setForm({ ...form, nama_pelanggan: e.target.value })}
+                                        onChange={(e) => { setErrors({...errors, nama_pelanggan: ''}); setForm({ ...form, nama_pelanggan: e.target.value }); }}
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
                                         required
                                     />
@@ -239,21 +254,32 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">No. HP</label>
-                                        <input
-                                            type="text"
+                                        <PhoneInput
                                             value={form.no_hp}
-                                            onChange={(e) => setForm({ ...form, no_hp: e.target.value })}
+                                            placeholder="081234567899"
+                                            onValue={(value) => {
+                                                setErrors({...errors, no_hp: ''});
+                                                setForm({ ...form, no_hp: value });
+                                            }}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
                                         />
+                                        {errors.no_hp && <div role="alert" className="mt-1 text-xs text-red-700">
+                                            {errors.no_hp}
+                                            <button type="button" className="block text-blue-700 underline" onClick={() => {
+                                                setErrors({...errors, no_hp: ''});
+                                                setForm({...form, no_hp: ''});
+                                            }}>Kosongkan nomor</button>
+                                        </div>}
                                     </div>
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
                                         <input
                                             type="email"
                                             value={form.email}
-                                            onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                            onChange={(e) => { setErrors({...errors, email: ''}); setForm({ ...form, email: e.target.value }); }}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
                                         />
+                                        {errors.email && <p role="alert" className="mt-1 text-xs text-red-700">{errors.email}</p>}
                                     </div>
                                 </div>
                                 <div>

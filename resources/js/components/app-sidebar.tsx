@@ -1,4 +1,8 @@
-import { Link, usePage } from '@inertiajs/react';
+import { historyLink, ownerTools } from '@/components/owner-navigation';
+import { useEffect } from 'react';
+import { useSidebar } from '@/components/ui/sidebar';
+import AppLogoIcon from '@/components/app-logo-icon';
+import { Link, usePage, router } from '@inertiajs/react';
 import {
     LayoutDashboard,
     Package,
@@ -14,7 +18,6 @@ import {
     ArrowLeftRight,
     Warehouse,
     ClipboardList,
-    Cpu,
     CircleDot,
     MapPin,
     AlertTriangle,
@@ -35,9 +38,23 @@ import { dashboard } from '@/routes';
 import type { NavGroup, User } from '@/types';
 
 // Susunan Menu Lengkap untuk Pemilik & Pengelola Operasional
+const cekStok = { title: 'Cek Stok Antarcabang', href: '/stok-antarcabang', icon: Layers };
+
 const pemilikNav: NavGroup[] = [
+    { title: 'Ringkasan', items: [{ title: 'Dashboard Pemilik', href: dashboard(), icon: LayoutDashboard }] },
+    { title: 'Persetujuan', items: [
+        { title: 'Pengajuan kebutuhan', href: '/pengadaan?tab=pengajuan', icon: ClipboardList },
+        { title: 'Pesanan pembelian', href: '/pengadaan?tab=persetujuan', icon: FileCheck2 },
+        { title: 'Transfer dan selisih', href: '/stok?tab=transfer', icon: Repeat },
+        { title: 'Koreksi stok opname', href: '/stok?tab=opname', icon: ClipboardCheck },
+        historyLink,
+    ] },
+    ...ownerTools,
+];
+
+const adminNav: NavGroup[] = [
     {
-        items: [{ title: 'Dashboard Gudang & Bisnis', href: dashboard(), icon: LayoutDashboard }]
+        items: [{ title: 'Dashboard Admin', href: dashboard(), icon: LayoutDashboard }]
     },
     {
         title: 'DATA MASTER',
@@ -54,6 +71,7 @@ const pemilikNav: NavGroup[] = [
         title: 'PERSEDIAAN',
         items: [
             { title: 'Stok Multi-Lokasi', href: '/stok?tab=semua', icon: Warehouse },
+            cekStok,
             { title: 'Peringatan Stok Minimum', href: '/stok?tab=kritis', icon: AlertTriangle },
             { title: 'Distribusi Internal', href: '/stok?tab=distribusi', icon: Warehouse },
             { title: 'Transfer Barang', href: '/stok?tab=transfer', icon: Repeat },
@@ -65,7 +83,6 @@ const pemilikNav: NavGroup[] = [
         title: 'PENGADAAN',
         items: [
             { title: 'Pengajuan Kebutuhan', href: '/pengadaan?tab=pengajuan', icon: ClipboardList },
-            { title: 'Persetujuan Pembelian', href: '/pengadaan?tab=persetujuan', icon: FileCheck2 },
             { title: 'Pesanan Pembelian / PO', href: '/pengadaan?tab=po', icon: Layers },
             { title: 'Penerimaan Barang', href: '/pengadaan?tab=penerimaan', icon: PackageCheck },
         ]
@@ -108,6 +125,7 @@ const gudangNav: NavGroup[] = [
         title: 'PERSEDIAAN',
         items: [
             { title: 'Stok Multi-Lokasi', href: '/stok?tab=semua', icon: Warehouse },
+            cekStok,
             { title: 'Peringatan Stok Minimum', href: '/stok?tab=kritis', icon: AlertTriangle },
             { title: 'Distribusi Internal', href: '/stok?tab=distribusi', icon: Warehouse },
             { title: 'Transfer Barang', href: '/stok?tab=transfer', icon: Repeat },
@@ -137,6 +155,7 @@ const penjualanNav: NavGroup[] = [
             { title: 'Tagihan Servis', href: '/penjualan?tab=tagihan-servis', icon: ClipboardList },
             { title: 'Data Pelanggan', href: '/pelanggan', icon: UserCheck },
             { title: 'Cek Ketersediaan Stok', href: '/stok?tab=semua', icon: Warehouse },
+            cekStok,
             { title: 'Pengajuan Kebutuhan', href: '/pengadaan?tab=pengajuan', icon: ClipboardList },
         ]
     }
@@ -154,6 +173,7 @@ const servisNav: NavGroup[] = [
             { title: 'Riwayat Servis', href: '/servis/riwayat', icon: ClipboardList },
             { title: 'Data Pelanggan', href: '/pelanggan', icon: UserCheck },
             { title: 'Cek Stok Sparepart', href: '/stok?tab=semua', icon: Warehouse },
+            cekStok,
             { title: 'Pengajuan Sparepart', href: '/pengadaan?tab=pengajuan', icon: ClipboardList },
         ]
     }
@@ -162,17 +182,21 @@ const servisNav: NavGroup[] = [
 function getNavGroups(role: string): NavGroup[] {
     switch (role?.toLowerCase()) {
         case 'pemilik': return pemilikNav;
+        case 'admin': return adminNav;
         case 'gudang': return gudangNav;
         case 'penjualan': return penjualanNav;
         case 'service':
         case 'servise': return servisNav;
-        default: return pemilikNav;
+        default: return [];
     }
 }
 
 export function AppSidebar() {
     const { auth } = usePage().props;
     const user = auth.user as User;
+    const { setOpenMobile } = useSidebar();
+    useEffect(() => router.on('navigate', () => setOpenMobile(false)), [setOpenMobile]);
+
     const navGroups = getNavGroups(user?.role as string);
 
     return (
@@ -184,9 +208,7 @@ export function AppSidebar() {
             {/* Header Brand */}
             <SidebarHeader className="border-b border-slate-100 p-4 bg-white group-data-[collapsible=icon]:p-2 group-data-[collapsible=icon]:items-center">
                 <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center">
-                    <div className="flex aspect-square size-10 group-data-[collapsible=icon]:size-8 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-700 to-blue-500 text-white font-extrabold shadow-md shadow-blue-500/20 shrink-0">
-                        <Cpu className="w-5 h-5 group-data-[collapsible=icon]:w-4 group-data-[collapsible=icon]:h-4" />
-                    </div>
+                    <AppLogoIcon alt="" className="size-10 shrink-0 group-data-[collapsible=icon]:size-8" />
                     <div className="flex flex-col text-left overflow-hidden group-data-[collapsible=icon]:hidden">
                         <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-black tracking-tight text-slate-900 leading-none">

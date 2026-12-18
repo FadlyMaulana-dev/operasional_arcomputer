@@ -1,3 +1,5 @@
+import { ScanButton } from '@/components/barcode';
+import { toast } from 'sonner';
 import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import {
@@ -18,10 +20,16 @@ interface DetailPenjualanItem {
     subtotal: number;
 }
 
+function waktuJual(trx: PenjualanItem) {
+    return trx.created_at ? format(new Date(trx.created_at), 'dd MMM yyyy HH:mm', { locale: id })
+        : trx.tanggal_penjualan ? format(new Date(trx.tanggal_penjualan), 'dd MMM yyyy', { locale: id }) : '-';
+}
+
 interface PenjualanItem {
     id_penjualan: string;
     nomor_transaksi?: string;
     tanggal_penjualan: string;
+    created_at?: string;
     nama_cabang?: string;
     nama_pelanggan?: string;
     nama_kasir?: string;
@@ -128,7 +136,7 @@ export default function PenjualanIndex({
     userRole = 'penjualan',
     filters = {}
 }: Props) {
-    const canManageDiskon = userRole?.toLowerCase() === 'pemilik';
+    const canManageDiskon = ['admin', 'pemilik'].includes(userRole?.toLowerCase());
     const initialTab = (filters.tab === 'diskon' || filters.tab === 'tagihan-servis') ? filters.tab : 'transaksi';
     const [tab, setTab] = useState<'transaksi' | 'tagihan-servis' | 'diskon'>(initialTab);
     const [search, setSearch] = useState(filters.search || '');
@@ -196,7 +204,7 @@ export default function PenjualanIndex({
             </tr>
         `).join('');
 
-        const tgl = trx.tanggal_penjualan ? format(new Date(trx.tanggal_penjualan), 'dd MMM yyyy HH:mm', { locale: id }) : '-';
+        const tgl = waktuJual(trx);
         win.document.write(`<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -275,6 +283,17 @@ export default function PenjualanIndex({
         setBarangQuery('');
     };
 
+    const pickCode = (input: string) => {
+        const code = input.trim().toLowerCase();
+        const matches = barangs.filter(b => b.barcode?.toLowerCase() === code || b.id_barang.toLowerCase() === code);
+        if (matches.length === 1) {
+            handleQuickPickBarang(matches[0]);
+        } else {
+            setBarangQuery(input);
+            toast.error(matches.length ? 'Kode dipakai beberapa barang. Periksa data barang.' : 'Kode tidak ditemukan. Periksa kode atau pilih barang dari daftar.');
+        }
+    };
+
     const lokasiCabang = lokasiPenyimpananList.filter(l => l.id_cabang === posForm.id_cabang);
 
     const handleChangeCabang = (newCabang: string) => {
@@ -335,9 +354,44 @@ export default function PenjualanIndex({
     const totalBayar = Math.max(0, totalSebelumDiskon - nominalDiskon);
     const kembalian = Math.max(0, Number(posForm.jumlah_diterima || 0) - totalBayar);
 
+    const [posError, setPosError] = useState('');
+    const cekStok = () => {
+        const totals = new Map<string, { nama: string; kode: string; tersedia: number; jumlah: number }>();
+        for (const item of posForm.items) {
+            const barang = barangs.find(b => b.id_barang === item.id_barang);
+            const lokasi = lokasiCabang.find(l => l.id_lokasi === item.id_lokasi_asal);
+            if (!barang || !lokasi) continue;
+            const key = JSON.stringify([item.id_barang, item.id_lokasi_asal]);
+            const total = totals.get(key) ?? {
+                nama: barang.nama_barang,
+                kode: lokasi.kode_lokasi,
+                tersedia: Number(barang.stok_per_lokasi?.[item.id_lokasi_asal] ?? 0),
+                jumlah: 0,
+            };
+            total.jumlah += Number(item.jumlah);
+            totals.set(key, total);
+        }
+        for (const { nama, kode, tersedia, jumlah } of totals.values()) {
+            if (jumlah > tersedia) {
+                return `Stok ${nama} di ${kode} tidak cukup. Tersedia ${tersedia} unit, diminta ${jumlah} unit.`;
+            }
+        }
+        return '';
+    };
+    const stokError = isPosOpen ? cekStok() : '';
+
     const handleSubmitPos = (e: React.FormEvent) => {
         e.preventDefault();
+        if (stokError) {
+            toast.error(stokError);
+            return;
+        }
         router.post('/penjualan', posForm, {
+            onError: errors => {
+                const message = String(Object.values(errors)[0] || 'Transaksi gagal disimpan.');
+                setPosError(message);
+                toast.error(message);
+            },
             onSuccess: () => setIsPosOpen(false)
         });
     };
@@ -365,7 +419,7 @@ export default function PenjualanIndex({
                         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Kasir & Transaksi Penjualan</h1>
                         <p className="text-sm text-slate-500 mt-1">Catat penjualan multi-cabang, pemotongan stok per lokasi penyimpanan, dan ketentuan diskon.</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {canManageDiskon && (
                             <button
                                 onClick={() => setIsDiskonOpen(true)}
@@ -375,7 +429,7 @@ export default function PenjualanIndex({
                             </button>
                         )}
                         <button
-                            onClick={() => setIsPosOpen(true)}
+                            onClick={() => { setPosError(''); setIsPosOpen(true); }}
                             className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors shadow-sm text-sm"
                         >
                             <ShoppingCart className="w-4 h-4" /> Transaksi Kasir Baru
@@ -407,7 +461,7 @@ export default function PenjualanIndex({
 
                 {tab === 'transaksi' ? (
                     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+                        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <form onSubmit={handleSearch} className="relative">
                                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                 <input
@@ -415,7 +469,7 @@ export default function PenjualanIndex({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cari nomor transaksi atau pelanggan..."
-                                    className="pl-9 pr-4 py-2 w-[320px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                    className="pl-9 pr-4 py-2 w-full sm:w-[320px] border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                                 />
                             </form>
                             <span className="text-sm text-slate-500 font-medium">{penjualan.length} transaksi</span>
@@ -440,7 +494,7 @@ export default function PenjualanIndex({
                                                 {p.nomor_transaksi || p.id_penjualan}
                                             </td>
                                             <td className="px-6 py-4 text-slate-600 text-xs">
-                                                <div>{format(new Date(p.tanggal_penjualan), 'dd MMM yyyy', { locale: id })}</div>
+                                                <div>{waktuJual(p)}</div>
                                                 <div className="text-slate-400">{p.nama_cabang || '-'}</div>
                                             </td>
                                             <td className="px-6 py-4 font-semibold text-slate-900">
@@ -485,7 +539,7 @@ export default function PenjualanIndex({
                 ) : tab === 'tagihan-servis' ? (
                     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
                         <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <form onSubmit={handleServisSearch} className="relative flex items-center gap-2">
+                            <form onSubmit={handleServisSearch} className="relative flex flex-col gap-2 sm:flex-row sm:items-center">
                                 <div className="relative">
                                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                     <input
@@ -493,7 +547,7 @@ export default function PenjualanIndex({
                                         value={servisSearch}
                                         onChange={(e) => setServisSearch(e.target.value)}
                                         placeholder="Cari nomor servis (SRV-...) atau pelanggan..."
-                                        className="pl-9 pr-4 py-2 w-[320px] border border-slate-200 rounded-lg text-sm bg-white text-black focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                                        className="pl-9 pr-4 py-2 w-full sm:w-[320px] border border-slate-200 rounded-lg text-sm bg-white text-black focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                                     />
                                 </div>
                                 <button type="submit" className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold">
@@ -536,7 +590,7 @@ export default function PenjualanIndex({
                                                 Rp {Number(ts.total_tagihan ?? ts.estimasi_jasa_awal ?? 0).toLocaleString('id-ID')}
                                             </td>
                                             <td className="px-5 py-3.5 text-center">
-                                                {ts.status_tagihan === 'lunas' ? (
+                                                {ts.status_tagihan === 'koreksi' ? 'Menunggu koreksi teknisi' : ts.status_tagihan === 'lunas' ? (
                                                     <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">LUNAS ({ts.nomor_bukti})</span>
                                                 ) : ts.status_tagihan === 'tidak_ada_tagihan' ? (
                                                     <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Tanpa Biaya</span>
@@ -564,6 +618,10 @@ export default function PenjualanIndex({
                                                             Terbitkan Tagihan
                                                         </button>
                                                     )}
+                                        {ts.status_tagihan === 'belum_dibayar' && <button className="text-xs text-orange-700" onClick={() => {
+                                            const alasan = prompt('Rincian yang perlu dikoreksi teknisi')?.trim();
+                                            if (alasan) router.post(`/servis/${ts.id_servis}/verifikasi-biaya`, {jenis_peristiwa: 'koreksi', catatan_koreksi: alasan});
+                                        }}>Minta Koreksi</button>}
                                                     {ts.id_tagihan_servis && ts.status_tagihan === 'belum_dibayar' && (
                                                         <button
                                                             type="button"
@@ -603,7 +661,7 @@ export default function PenjualanIndex({
                     </div>
                 ) : (
                     <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+                        <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <span className="text-sm font-semibold text-slate-800">Daftar Ketentuan Diskon Penjualan</span>
                                 {!canManageDiskon && (
@@ -619,55 +677,57 @@ export default function PenjualanIndex({
                                 </button>
                             )}
                         </div>
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                                <tr>
-                                    <th className="px-6 py-3">Kode</th>
-                                    <th className="px-6 py-3">Nama Diskon</th>
-                                    <th className="px-6 py-3">Jenis</th>
-                                    <th className="px-6 py-3 text-right">Nilai</th>
-                                    <th className="px-6 py-3 text-center">Status</th>
-                                    {canManageDiskon && <th className="px-6 py-3 text-right">Aksi</th>}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {diskonList.map((d) => (
-                                    <tr key={d.id_diskon} className="hover:bg-slate-50">
-                                        <td className="px-6 py-3 font-mono text-xs">{d.id_diskon}</td>
-                                        <td className="px-6 py-3 font-semibold text-slate-900">{d.nama_diskon}</td>
-                                        <td className="px-6 py-3 capitalize text-slate-600">{d.jenis_diskon}</td>
-                                        <td className="px-6 py-3 text-right font-bold text-indigo-700">
-                                            {d.jenis_diskon === 'persentase'
-                                                ? `${d.nilai_diskon}%`
-                                                : `Rp ${Number(d.nilai_diskon).toLocaleString('id-ID')}`}
-                                        </td>
-                                        <td className="px-6 py-3 text-center">
-                                            {d.is_active ? (
-                                                <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">Aktif</span>
-                                            ) : (
-                                                <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500 border border-slate-200">Nonaktif</span>
-                                            )}
-                                        </td>
-                                        {canManageDiskon && (
-                                            <td className="px-6 py-3 text-right">
-                                                <button
-                                                    onClick={() => handleToggleDiskon(d.id_diskon)}
-                                                    className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg"
-                                                    title="Aktif/Nonaktifkan"
-                                                >
-                                                    <Power className="w-4 h-4" />
-                                                </button>
-                                            </td>
-                                        )}
-                                    </tr>
-                                ))}
-                                {diskonList.length === 0 && (
+                        <div className="overflow-x-auto print:overflow-visible">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
                                     <tr>
-                                        <td colSpan={canManageDiskon ? 6 : 5} className="px-6 py-8 text-center text-slate-500">Belum ada ketentuan diskon.</td>
+                                        <th className="px-6 py-3">Kode</th>
+                                        <th className="px-6 py-3">Nama Diskon</th>
+                                        <th className="px-6 py-3">Jenis</th>
+                                        <th className="px-6 py-3 text-right">Nilai</th>
+                                        <th className="px-6 py-3 text-center">Status</th>
+                                        {canManageDiskon && <th className="px-6 py-3 text-right">Aksi</th>}
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {diskonList.map((d) => (
+                                        <tr key={d.id_diskon} className="hover:bg-slate-50">
+                                            <td className="px-6 py-3 font-mono text-xs">{d.id_diskon}</td>
+                                            <td className="px-6 py-3 font-semibold text-slate-900">{d.nama_diskon}</td>
+                                            <td className="px-6 py-3 capitalize text-slate-600">{d.jenis_diskon}</td>
+                                            <td className="px-6 py-3 text-right font-bold text-indigo-700">
+                                                {d.jenis_diskon === 'persentase'
+                                                    ? `${d.nilai_diskon}%`
+                                                    : `Rp ${Number(d.nilai_diskon).toLocaleString('id-ID')}`}
+                                            </td>
+                                            <td className="px-6 py-3 text-center">
+                                                {d.is_active ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">Aktif</span>
+                                                ) : (
+                                                    <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500 border border-slate-200">Nonaktif</span>
+                                                )}
+                                            </td>
+                                            {canManageDiskon && (
+                                                <td className="px-6 py-3 text-right">
+                                                    <button
+                                                        onClick={() => handleToggleDiskon(d.id_diskon)}
+                                                        className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                                                        title="Aktif/Nonaktifkan"
+                                                    >
+                                                        <Power className="w-4 h-4" />
+                                                    </button>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))}
+                                    {diskonList.length === 0 && (
+                                        <tr>
+                                            <td colSpan={canManageDiskon ? 6 : 5} className="px-6 py-8 text-center text-slate-500">Belum ada ketentuan diskon.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 )}
 
@@ -685,7 +745,7 @@ export default function PenjualanIndex({
                                 </button>
                             </div>
 
-                            <form onSubmit={handleSubmitPos} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                            <form onSubmit={handleSubmitPos} onChange={() => setPosError('')} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">Cabang Transaksi</label>
@@ -730,15 +790,13 @@ export default function PenjualanIndex({
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && barangQuery.trim()) {
                                                     e.preventDefault();
-                                                    const exact = barangs.find(
-                                                        (b) => (b.barcode || '').toLowerCase() === barangQuery.trim().toLowerCase() || b.id_barang.toLowerCase() === barangQuery.trim().toLowerCase()
-                                                    ) || filteredBarangsForPos[0];
-                                                    if (exact) handleQuickPickBarang(exact);
+                                                    pickCode(barangQuery);
                                                 }
                                             }}
-                                            placeholder="Ketik barcode, kode barang, merek, atau nama barang lalu tekan Enter..."
-                                            className="flex-1 px-3 py-1.5 border border-blue-200 rounded-lg text-xs bg-white text-black"
+                                            placeholder="Enter untuk kode tepat, atau pilih hasil pencarian..."
+                                            className="min-w-0 flex-1 px-3 py-1.5 border border-blue-200 rounded-lg text-xs bg-white text-black"
                                         />
+                                        <ScanButton onScan={pickCode} />
                                     </div>
                                     {barangQuery.trim() !== '' && (
                                         <div className="max-h-36 overflow-y-auto bg-white border border-blue-200 rounded-lg divide-y divide-slate-100">
@@ -790,8 +848,8 @@ export default function PenjualanIndex({
                                         const stokCabang = brgObj?.stok_per_cabang?.[posForm.id_cabang] ?? 0;
 
                                         return (
-                                            <div key={idx} className="grid grid-cols-12 gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200">
-                                                <div className="col-span-4">
+                                            <div key={idx} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] md:grid-cols-12 gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                                <div className="col-span-full md:col-span-4">
                                                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
                                                         Barang (Stok Cabang: <span className={`font-bold ${stokCabang > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{stokCabang}</span>)
                                                     </label>
@@ -808,7 +866,7 @@ export default function PenjualanIndex({
                                                         ))}
                                                     </select>
                                                 </div>
-                                                <div className="col-span-4">
+                                                <div className="col-span-full md:col-span-4">
                                                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
                                                         Lokasi Asal (Stok: <span className="font-bold text-blue-700">{stokDiLokasi}</span>)
                                                     </label>
@@ -836,13 +894,13 @@ export default function PenjualanIndex({
                                                         required
                                                     />
                                                 </div>
-                                                <div className="col-span-2">
+                                                <div className="md:col-span-2">
                                                     <label className="block text-[11px] font-medium text-slate-600 mb-1">Harga</label>
                                                     <input
                                                         type="number"
                                                         min={0}
                                                         value={item.harga_satuan}
-                                                        onChange={(e) => updateCartRow(idx, { harga_satuan: Number(e.target.value) })}
+                                                        readOnly title="Harga jual ditetapkan pemilik"
                                                         className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
                                                         required
                                                     />
@@ -934,6 +992,11 @@ export default function PenjualanIndex({
                                     </div>
                                 </div>
 
+                                {(stokError || posError) && (
+                                    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-800">
+                                        {stokError || posError}
+                                    </p>
+                                )}
                                 <div className="flex justify-end gap-2 pt-2">
                                     <button type="button" onClick={() => setIsPosOpen(false)} className="px-4 py-2 text-sm text-slate-600">Batal</button>
                                     <button type="submit" className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm">
@@ -1008,7 +1071,7 @@ export default function PenjualanIndex({
                                 <div>
                                     <h3 className="font-bold text-slate-900 text-lg">Rincian Transaksi {detailModal.nomor_transaksi || detailModal.id_penjualan}</h3>
                                     <p className="text-xs text-slate-500">
-                                        {detailModal.nama_cabang || '-'} | Kasir: {detailModal.nama_kasir || '-'} | Pelanggan: {detailModal.nama_pelanggan || 'Umum'}
+                                        {waktuJual(detailModal)} | {detailModal.nama_cabang || '-'} | Kasir: {detailModal.nama_kasir || '-'} | Pelanggan: {detailModal.nama_pelanggan || 'Umum'}
                                     </p>
                                 </div>
                                 <button onClick={() => setDetailModal(null)} className="p-1 text-slate-400 hover:text-slate-700">
@@ -1016,28 +1079,30 @@ export default function PenjualanIndex({
                                 </button>
                             </div>
                             <div className="p-6 space-y-4">
-                                <table className="w-full text-xs text-left border border-slate-200 rounded-xl overflow-hidden">
-                                    <thead className="bg-slate-50 text-slate-600">
-                                        <tr>
-                                            <th className="px-4 py-2.5">Barang</th>
-                                            <th className="px-4 py-2.5">Lokasi Asal</th>
-                                            <th className="px-4 py-2.5 text-center">Qty</th>
-                                            <th className="px-4 py-2.5 text-right">Harga</th>
-                                            <th className="px-4 py-2.5 text-right">Subtotal</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {(detailModal.items || []).map((it) => (
-                                            <tr key={it.id_detail_penjualan}>
-                                                <td className="px-4 py-2.5 font-medium text-slate-900">{it.nama_barang}</td>
-                                                <td className="px-4 py-2.5 text-slate-500">{it.nama_lokasi_asal || '-'}</td>
-                                                <td className="px-4 py-2.5 text-center">{it.jumlah} {it.satuan || ''}</td>
-                                                <td className="px-4 py-2.5 text-right">Rp {Number(it.harga).toLocaleString('id-ID')}</td>
-                                                <td className="px-4 py-2.5 text-right font-semibold">Rp {Number(it.subtotal).toLocaleString('id-ID')}</td>
+                                <div className="overflow-x-auto print:overflow-visible">
+                                    <table className="w-full text-xs text-left border border-slate-200 rounded-xl overflow-hidden">
+                                        <thead className="bg-slate-50 text-slate-600">
+                                            <tr>
+                                                <th className="px-4 py-2.5">Barang</th>
+                                                <th className="px-4 py-2.5">Lokasi Asal</th>
+                                                <th className="px-4 py-2.5 text-center">Qty</th>
+                                                <th className="px-4 py-2.5 text-right">Harga</th>
+                                                <th className="px-4 py-2.5 text-right">Subtotal</th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {(detailModal.items || []).map((it) => (
+                                                <tr key={it.id_detail_penjualan}>
+                                                    <td className="px-4 py-2.5 font-medium text-slate-900">{it.nama_barang}</td>
+                                                    <td className="px-4 py-2.5 text-slate-500">{it.nama_lokasi_asal || '-'}</td>
+                                                    <td className="px-4 py-2.5 text-center">{it.jumlah} {it.satuan || ''}</td>
+                                                    <td className="px-4 py-2.5 text-right">Rp {Number(it.harga).toLocaleString('id-ID')}</td>
+                                                    <td className="px-4 py-2.5 text-right font-semibold">Rp {Number(it.subtotal).toLocaleString('id-ID')}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1 text-sm">
                                     <div className="flex justify-between"><span className="text-slate-500">Total Sebelum Diskon</span><span>Rp {Number(detailModal.total_sebelum_diskon || detailModal.total_bayar).toLocaleString('id-ID')}</span></div>
                                     <div className="flex justify-between"><span className="text-slate-500">Diskon ({detailModal.nama_diskon || '-'})</span><span className="text-emerald-600">-Rp {Number(detailModal.nominal_diskon || 0).toLocaleString('id-ID')}</span></div>

@@ -14,7 +14,7 @@ class LoginController extends Controller
         $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-            'role'     => 'required|in:pemilik,gudang,service,penjualan',
+            'role'     => 'required|in:pemilik,admin,gudang,service,penjualan',
         ]);
 
         $user = User::where('username', $request->username)

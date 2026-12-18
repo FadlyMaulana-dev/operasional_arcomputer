@@ -6,7 +6,7 @@ interface PenggunaItem {
     id_pengguna: string;
     username: string;
     id_cabang: string | null;
-    role: 'pemilik' | 'gudang' | 'penjualan' | 'service';
+    role: 'pemilik' | 'admin' | 'gudang' | 'penjualan' | 'service';
 }
 
 interface Props {
@@ -18,6 +18,7 @@ interface Props {
 }
 
 const roleBadge: Record<string, { label: string; cls: string }> = {
+    admin: { label: 'Admin', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
     pemilik: { label: 'Pemilik Toko', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
     gudang: { label: 'Staf Gudang', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
     penjualan: { label: 'Kasir Penjualan', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -31,6 +32,7 @@ export default function PenggunaIndex({
     filters = {},
 }: Props) {
     const isOwner = userRole === 'pemilik';
+    const canManage = isOwner || userRole === 'admin';
     const [search, setSearch] = useState(filters.search || '');
     const [roleFilter, setRoleFilter] = useState(filters.role || 'semua');
     const [isAddOpen, setIsAddOpen] = useState(false);
@@ -39,7 +41,7 @@ export default function PenggunaIndex({
     const [form, setForm] = useState({
         username: '',
         password: '',
-        id_cabang: '', role: 'gudang' as 'pemilik' | 'gudang' | 'penjualan' | 'service',
+        id_cabang: '', role: 'gudang' as 'pemilik' | 'admin' | 'gudang' | 'penjualan' | 'service',
     });
 
     const handleFilter = (nextRole?: string) => {
@@ -88,7 +90,7 @@ export default function PenggunaIndex({
                             Kelola akun staf operasional (Pemilik, Staf Gudang, Kasir Penjualan, Teknisi Servis) beserta peran aksesnya.
                         </p>
                     </div>
-                    {isOwner && (
+                    {canManage && (
                         <button
                             onClick={openAdd}
                             className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium text-sm shadow-sm"
@@ -99,7 +101,7 @@ export default function PenggunaIndex({
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                    {['semua', 'pemilik', 'gudang', 'penjualan', 'service'].map((r) => (
+                    {['semua', 'pemilik', 'admin', 'gudang', 'penjualan', 'service'].map((r) => (
                         <button
                             key={r}
                             onClick={() => handleFilter(r)}
@@ -113,7 +115,7 @@ export default function PenggunaIndex({
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
+                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -127,7 +129,7 @@ export default function PenggunaIndex({
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari username atau ID..."
-                                className="pl-9 pr-4 py-2 w-[300px] border border-slate-200 rounded-lg text-sm bg-white"
+                                className="pl-9 pr-4 py-2 w-full sm:w-[300px] border border-slate-200 rounded-lg text-sm bg-white"
                             />
                         </form>
                         <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -160,11 +162,11 @@ export default function PenggunaIndex({
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${badge.cls}`}>
-                                                    <Shield className="w-3 h-3" /> {badge.label} · {u.role === 'pemilik' ? 'Semua cabang' : cabangList[u.id_cabang ?? ''] ?? 'Belum ditetapkan'}
+                                                    <Shield className="w-3 h-3" /> {badge.label} · {['admin', 'pemilik'].includes(u.role) ? 'Semua cabang' : cabangList[u.id_cabang ?? ''] ?? 'Belum ditetapkan'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right">
-                                                {isOwner && (
+                                                {canManage && (isOwner || u.role !== 'pemilik') && (
                                                     <div className="flex justify-end gap-1.5">
                                                         <button onClick={() => openEdit(u)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                                                             <Edit3 className="w-4 h-4" />
@@ -214,12 +216,13 @@ export default function PenggunaIndex({
                                         onChange={(e) => setForm({ ...form, role: e.target.value as any })}
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm bg-white"
                                     >
-                                        <option value="pemilik">Pemilik Toko</option>
+                                        {isOwner && <option value="pemilik">Pemilik Toko</option>}
+                                        <option value="admin">Admin</option>
                                         <option value="gudang">Staf Gudang</option>
                                         <option value="penjualan">Kasir Penjualan</option>
                                         <option value="service">Teknisi Servis</option>
                                     </select>
-                                    {form.role !== 'pemilik' && <label className="mt-3 block text-sm">Cabang penugasan
+                                    {!['admin', 'pemilik'].includes(form.role) && <label className="mt-3 block text-sm">Cabang penugasan
                                         <select required className="mt-1 w-full rounded-lg border border-slate-200 p-2" value={form.id_cabang} onChange={e => setForm({...form, id_cabang:e.target.value})}>
                                             <option value="">Pilih cabang</option>
                                             {Object.entries(cabangList).map(([id,name]) => <option key={id} value={id}>{name}</option>)}

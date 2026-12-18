@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { FileSpreadsheet, Printer, Filter } from 'lucide-react';
 
-export default function LaporanServis({ rows = [], summary = {}, cabangList = [], filters = {} }: any) {
+export default function LaporanServis({ analisis = [], rows = [], summary = {}, cabangList = [], filters = {} }: any) {
     const [mulai, setMulai] = useState(filters.tanggal_mulai || '');
     const [selesai, setSelesai] = useState(filters.tanggal_selesai || '');
     const [cabang, setCabang] = useState(filters.cabang || 'semua');
@@ -57,40 +57,52 @@ export default function LaporanServis({ rows = [], summary = {}, cabangList = []
                     <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">TERBAYAR LUNAS</div><div className="text-xl font-bold text-blue-700">Rp {Number(summary.total_terbayar || 0).toLocaleString('id-ID')}</div></div>
                 </div>
 
+                <section className="rounded-2xl bg-white p-5 border border-slate-200">
+                    <h2 className="font-semibold">Servis lulus berdasarkan tanggal QC terakhir</h2>
+                    <p className="text-xs text-slate-600">Satu servis dihitung sekali per jenis tindakan. Tabel order di bawah menggunakan tanggal pendaftaran.</p>
+                    {!analisis.length ? <p>Data belum tersedia untuk periode ini.</p> : <div className="overflow-x-auto print:overflow-visible">
+                        <table className="mt-3 w-full text-left text-sm">
+                            <thead><tr><th>Jenis tindakan</th><th>Jumlah servis</th><th>Perbandingan</th></tr></thead>
+                            <tbody>{analisis.map((a: {jenis: string; jumlah: number}) => <tr key={a.jenis}><td className="capitalize">{a.jenis}</td><td>{a.jumlah}</td><td className="w-1/3"><progress className="w-full" value={a.jumlah} max={analisis[0].jumlah} /></td></tr>)}</tbody>
+                        </table>
+                    </div>}
+                </section>
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                            <tr>
-                                <th className="px-6 py-3">Nomor Servis</th>
-                                <th className="px-6 py-3">Pelanggan & Perangkat</th>
-                                <th className="px-6 py-3">Status</th>
-                                <th className="px-6 py-3">Tagihan & Pembayaran</th>
-                                <th className="px-6 py-3">Penyerahan & Garansi</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {rows.map((r: any) => (
-                                <tr key={r.id_servis} className="hover:bg-slate-50">
-                                    <td className="px-6 py-3">
-                                        <div className="font-mono text-xs font-bold">{r.nomor_servis || r.id_servis}</div>
-                                        <div className="text-xs text-slate-400">{r.tanggal_servis} • {r.nama_cabang || '-'}</div>
-                                    </td>
-                                    <td className="px-6 py-3 text-xs">
-                                        <div className="font-semibold text-slate-900">{r.nama_pelanggan || '-'}</div>
-                                        <div className="text-slate-500">{r.jenis_perangkat ? `${r.jenis_perangkat} ${r.merek_perangkat || ''} ${r.tipe_perangkat || ''}` : '-'}</div>
-                                    </td>
-                                    <td className="px-6 py-3 text-xs font-semibold">{r.status_servis}</td>
-                                    <td className="px-6 py-3 text-xs">
-                                        <div>Rp {Number(r.total_tagihan ?? r.biaya_jasa ?? 0).toLocaleString('id-ID')}</div>
-                                        <div className="text-slate-400">{r.status_tagihan || 'belum_ditagih'} {r.nomor_bukti ? `(${r.nomor_bukti})` : ''}</div>
-                                    </td>
-                                    <td className="px-6 py-3 text-xs">
-                                        {r.nama_penerima ? `${r.nama_penerima} (Garansi s/d ${r.tanggal_akhir_garansi || '-'})` : '-'}
-                                    </td>
+                    <div className="overflow-x-auto print:overflow-visible">
+                        <table className="w-full text-sm text-left">
+                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                <tr>
+                                    <th className="px-6 py-3">Nomor Servis</th>
+                                    <th className="px-6 py-3">Pelanggan & Perangkat</th>
+                                    <th className="px-6 py-3">Status</th>
+                                    <th className="px-6 py-3">Tagihan & Pembayaran</th>
+                                    <th className="px-6 py-3">Penyerahan & Garansi</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {rows.map((r: any) => (
+                                    <tr key={r.id_servis} className="hover:bg-slate-50">
+                                        <td className="px-6 py-3">
+                                            <div className="font-mono text-xs font-bold">{r.nomor_servis || r.id_servis}</div>
+                                            <div className="text-xs text-slate-400">{r.tanggal_servis} • {r.nama_cabang || '-'}</div>
+                                        </td>
+                                        <td className="px-6 py-3 text-xs">
+                                            <div className="font-semibold text-slate-900">{r.nama_pelanggan || '-'}</div>
+                                            <div className="text-slate-500">{r.jenis_perangkat ? `${r.jenis_perangkat} ${r.merek_perangkat || ''} ${r.tipe_perangkat || ''}` : '-'}</div>
+                                        </td>
+                                        <td className="px-6 py-3 text-xs font-semibold">{r.status_servis}</td>
+                                        <td className="px-6 py-3 text-xs">
+                                            <div>Rp {Number(r.total_tagihan ?? r.biaya_jasa ?? 0).toLocaleString('id-ID')}</div>
+                                            <div className="text-slate-400">{r.status_tagihan || 'belum_ditagih'} {r.nomor_bukti ? `(${r.nomor_bukti})` : ''}</div>
+                                        </td>
+                                        <td className="px-6 py-3 text-xs">
+                                            {r.nama_penerima ? `${r.nama_penerima} (Garansi s/d ${r.tanggal_akhir_garansi || '-'})` : '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </>

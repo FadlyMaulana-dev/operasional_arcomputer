@@ -47,66 +47,93 @@ export default function LaporanStok({ rows = [], koreksiList = [], summary = {},
                     <div className="bg-white p-4 rounded-xl border border-slate-200"><div className="text-xs text-slate-500">STOK KRITIS PER CABANG</div><div className="text-xl font-bold text-rose-600">{summary.item_kritis || 0} Barang</div></div>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                            <tr>
-                                <th className="px-6 py-3">Barang</th>
-                                <th className="px-6 py-3">Cabang & Lokasi Penyimpanan</th>
-                                <th className="px-6 py-3 text-center">Stok Lokasi</th>
-                                <th className="px-6 py-3 text-center">Total Cabang / Minimum</th>
-                                <th className="px-6 py-3 text-right">Harga Beli</th>
-                                <th className="px-6 py-3 text-right">Nilai Aset</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {rows.map((r: any) => (
-                                <tr key={r.id_persediaan} className="hover:bg-slate-50">
-                                    <td className="px-6 py-3">
-                                        <div className="font-semibold text-slate-900">{r.nama_barang}</div>
-                                        <div className="text-xs text-slate-400">{r.id_barang} • {r.nama_kategori || '-'}</div>
-                                    </td>
-                                    <td className="px-6 py-3 text-xs">
-                                        <div className="font-semibold text-slate-800">{r.nama_cabang}</div>
-                                        <div className="text-slate-500">{r.nama_lokasi} ({r.kode_lokasi})</div>
-                                    </td>
-                                    <td className={`px-6 py-3 text-center font-bold ${Number(r.stok_cabang) <= Number(r.batas_minimum) ? 'text-rose-600' : 'text-slate-900'}`}>
-                                        {r.jumlah_stok} {r.satuan}
-                                    </td>
-                                    <td className="px-6 py-3 text-center text-xs text-slate-500">{r.stok_cabang} / {r.batas_minimum}</td>
-                                    <td className="px-6 py-3 text-right text-xs">Rp {Number(r.harga_beli || 0).toLocaleString('id-ID')}</td>
-                                    <td className="px-6 py-3 text-right font-bold">Rp {Number(r.nilai_aset || 0).toLocaleString('id-ID')}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                {['stok', 'aset'].map((jenis) => {
+                    const aset = jenis === 'aset';
+
+                    return (
+                        <section key={jenis} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:overflow-visible">
+                            <div className="overflow-x-auto print:overflow-visible">
+                                <table className="w-full text-left text-sm tabular-nums print:text-xs">
+                                    <caption className="border-b border-slate-200 px-4 py-4 text-left text-base font-bold text-slate-900">
+                                        {aset ? 'Nilai Aset per Lokasi' : 'Stok per Lokasi'}
+                                    </caption>
+                                    <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                                        <tr>
+                                            <th className="px-4 py-3">Barang</th>
+                                            <th className="px-4 py-3">Cabang & Lokasi</th>
+                                            <th className="px-4 py-3 text-right">Stok Lokasi</th>
+                                            <th className="px-4 py-3 text-right">{aset ? 'Harga Beli per Unit' : 'Total Stok Cabang'}</th>
+                                            <th className="px-4 py-3 text-right">{aset ? 'Nilai Aset' : 'Minimum Cabang'}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {rows.length === 0 && (
+                                            <tr>
+                                                <td colSpan={5} className="p-6 text-center text-slate-500">Tidak ada persediaan untuk cabang yang dipilih.</td>
+                                            </tr>
+                                        )}
+                                        {rows.map((r: any) => (
+                                            <tr key={r.id_persediaan} className="break-inside-avoid hover:bg-slate-50">
+                                                <td className="px-4 py-3">
+                                                    <div className="font-semibold text-slate-900">{r.nama_barang}</div>
+                                                    <div className="text-xs text-slate-400">{r.id_barang} • {r.nama_kategori || '-'}</div>
+                                                </td>
+                                                <td className="px-4 py-3 text-xs">
+                                                    <div className="font-semibold text-slate-800">{r.nama_cabang}</div>
+                                                    <div className="text-slate-500">{r.nama_lokasi} ({r.kode_lokasi})</div>
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-right">{r.jumlah_stok} {r.satuan}</td>
+                                                {aset ? (
+                                                    <>
+                                                        <td className="whitespace-nowrap px-4 py-3 text-right">Rp {Number(r.harga_beli || 0).toLocaleString('id-ID')}</td>
+                                                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">Rp {Number(r.nilai_aset || 0).toLocaleString('id-ID')}</td>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <td className="px-4 py-3 text-right font-semibold">
+                                                            {Number(r.stok_cabang) <= Number(r.batas_minimum) ? (
+                                                                <span className="text-rose-600">Kritis · {r.stok_cabang}</span>
+                                                            ) : r.stok_cabang}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right">{r.batas_minimum}</td>
+                                                    </>
+                                                )}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    );
+                })}
 
                 {koreksiList.length > 0 && (
                     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                         <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 font-bold text-sm">Riwayat Pengajuan Koreksi Persediaan (Opname)</div>
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                                <tr>
-                                    <th className="px-6 py-3">ID Koreksi / Opname</th>
-                                    <th className="px-6 py-3">Barang & Lokasi</th>
-                                    <th className="px-6 py-3 text-center">Koreksi</th>
-                                    <th className="px-6 py-3">Status</th>
-                                    <th className="px-6 py-3">Alasan</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {koreksiList.map((k: any) => (
-                                    <tr key={k.id_koreksi}>
-                                        <td className="px-6 py-3 font-mono text-xs">{k.id_koreksi} / {k.id_opname}</td>
-                                        <td className="px-6 py-3 text-xs">{k.nama_barang} ({k.lokasi})</td>
-                                        <td className="px-6 py-3 text-center font-bold">{k.jumlah_koreksi > 0 ? `+${k.jumlah_koreksi}` : k.jumlah_koreksi}</td>
-                                        <td className="px-6 py-3 text-xs font-semibold">{k.status}</td>
-                                        <td className="px-6 py-3 text-xs text-slate-600">{k.alasan}</td>
+                        <div className="overflow-x-auto print:overflow-visible">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                    <tr>
+                                        <th className="px-6 py-3">ID Koreksi / Opname</th>
+                                        <th className="px-6 py-3">Barang & Lokasi</th>
+                                        <th className="px-6 py-3 text-center">Koreksi</th>
+                                        <th className="px-6 py-3">Status</th>
+                                        <th className="px-6 py-3">Alasan</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {koreksiList.map((k: any) => (
+                                        <tr key={k.id_koreksi}>
+                                            <td className="px-6 py-3 font-mono text-xs">{k.id_koreksi} / {k.id_opname}</td>
+                                            <td className="px-6 py-3 text-xs">{k.nama_barang} ({k.lokasi})</td>
+                                            <td className="px-6 py-3 text-center font-bold">{k.jumlah_koreksi > 0 ? `+${k.jumlah_koreksi}` : k.jumlah_koreksi}</td>
+                                            <td className="px-6 py-3 text-xs font-semibold">{k.status}</td>
+                                            <td className="px-6 py-3 text-xs text-slate-600">{k.alasan}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 )}
             </div>

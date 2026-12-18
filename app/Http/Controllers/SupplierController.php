@@ -2,17 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Supplier;
+use App\Http\Requests\SupplierRequest;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class SupplierController extends Controller
 {
     public function index(Request $request)
     {
-        $search = $request->query('search');
+        $search = $request->string('search')->squish()->toString();
 
         $query = DB::table('supplier as s')
             ->select(
@@ -21,6 +20,7 @@ class SupplierController extends Controller
                 's.is_active',
                 's.alamat',
                 's.no_hp',
+                's.email',
                 DB::raw('(SELECT COUNT(*) FROM pembelian p WHERE p.id_supplier = s.id_supplier) as total_transaksi'),
                 DB::raw('(SELECT COALESCE(SUM(p.total_pembelian), 0) FROM pembelian p WHERE p.id_supplier = s.id_supplier) as total_nominal_pembelian'),
                 DB::raw('(SELECT MAX(p.tanggal_pembelian) FROM pembelian p WHERE p.id_supplier = s.id_supplier) as pembelian_terakhir')
@@ -28,9 +28,10 @@ class SupplierController extends Controller
 
         if ($search) {
             $query->where(function ($q) use ($search) {
-                $q->where('s.nama_supplier', 'like', "%{$search}%")
+                $q->whereRaw('LOWER(s.nama_supplier) LIKE LOWER(?)', ["%{$search}%"])
                   ->orWhere('s.id_supplier', 'like', "%{$search}%")
                   ->orWhere('s.no_hp', 'like', "%{$search}%")
+                  ->orWhere('s.email', 'like', "%{$search}%")
                   ->orWhere('s.alamat', 'like', "%{$search}%");
             });
         }
@@ -57,17 +58,11 @@ class SupplierController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(SupplierRequest $request)
     {
-        $validated = $request->validate([
-            'id_supplier' => 'nullable|string|max:25|unique:supplier,id_supplier',
-            'nama_supplier' => 'required|string|max:100',
-            'no_hp' => 'nullable|string|max:20',
-            'alamat' => 'nullable|string',
-            'is_active' => 'nullable|boolean',
-        ]);
+        $validated = $request->validated();
 
-        $idSupplier = $validated['id_supplier'];
+        $idSupplier = $validated['id_supplier'] ?? null;
         if (!$idSupplier) {
             $last = DB::table('supplier')->where('id_supplier', 'like', 'SUP-%')->orderBy('id_supplier', 'desc')->first();
             if ($last) {
@@ -78,27 +73,28 @@ class SupplierController extends Controller
             }
         }
 
-        DB::table('supplier')->insert([
+        $saved = DB::table('supplier')->insert([
             'id_supplier' => $idSupplier,
+            'email' => $validated['email'] ?? null,
             'nama_supplier' => $validated['nama_supplier'],
             'is_active' => $request->has('is_active') ? (bool)$request->is_active : true,
             'no_hp' => $validated['no_hp'] ?? null,
             'alamat' => $validated['alamat'] ?? null,
         ]);
 
-        return redirect()->back()->with('success', 'Supplier berhasil ditambahkan.');
+        if (!$saved || !DB::table('supplier')->where('id_supplier', $idSupplier)->exists()) {
+            return back()->withErrors(['nama_supplier' => 'Supplier gagal disimpan. Silakan coba lagi.']);
+        }
+
+        return redirect('/supplier')->with('success', "Supplier {$validated['nama_supplier']} ($idSupplier) berhasil ditambahkan.");
     }
 
-    public function update(Request $request, $supplier)
+    public function update(SupplierRequest $request, $supplier)
     {
-        $validated = $request->validate([
-            'nama_supplier' => 'required|string|max:100',
-            'no_hp' => 'nullable|string|max:20',
-            'alamat' => 'nullable|string',
-            'is_active' => 'required|boolean',
-        ]);
+        $validated = $request->validated();
 
         DB::table('supplier')->where('id_supplier', $supplier)->update([
+            ...$request->safe()->only(['email']),
             'nama_supplier' => $validated['nama_supplier'],
             'is_active' => $validated['is_active'],
             'no_hp' => $validated['no_hp'] ?? null,

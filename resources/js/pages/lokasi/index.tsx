@@ -38,7 +38,7 @@ interface Props {
 }
 
 export default function LokasiIndex({ lokasiList = [], penyimpananList = [], userRole = 'gudang', filters = {} }: Props) {
-    const isOwner = userRole === 'pemilik';
+    const isOwner = ['admin', 'pemilik'].includes(userRole);
     const [search, setSearch] = useState(filters.search || '');
     const [activeSection, setActiveSection] = useState<'cabang' | 'penyimpanan'>('cabang');
     const [isAddOpen, setIsAddOpen] = useState(false);

@@ -27,6 +27,8 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
     // 1. Dashboard Gudang / Utama
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    Route::get('pemilik/riwayat-keputusan', \App\Http\Controllers\RiwayatKeputusanController::class)->name('pemilik.riwayat');
+
     // 2. Data Master
     // 2a. Barang
     Route::get('barang', [BarangController::class, 'index'])->name('barang.index');
@@ -60,6 +62,7 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
 
     // 2e. Pelanggan & Perangkat Pelanggan
     Route::get('pelanggan', [PelangganController::class, 'index'])->name('pelanggan.index');
+    Route::get('pelanggan/{pelanggan}', [PelangganController::class, 'show'])->name('pelanggan.show');
     Route::post('pelanggan', [PelangganController::class, 'store'])->name('pelanggan.store');
     Route::put('pelanggan/{pelanggan}', [PelangganController::class, 'update'])->name('pelanggan.update');
     Route::delete('pelanggan/{pelanggan}', [PelangganController::class, 'destroy'])->name('pelanggan.destroy');
@@ -67,10 +70,12 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
     Route::delete('perangkat/{perangkat}', [PelangganController::class, 'destroyPerangkat'])->name('pelanggan.perangkat.destroy');
 
     // 3. Persediaan
+    Route::get('stok-antarcabang', \App\Http\Controllers\StokAntarcabangController::class)->name('stok.antarcabang');
     Route::get('stok', [StokBarangController::class, 'index'])->name('stok.index');
     Route::post('stok/minimum', [StokBarangController::class, 'updateMinimum'])->name('stok.minimum');
     Route::post('stok/distribusi', [StokBarangController::class, 'distribusi'])->name('stok.distribusi');
     Route::post('stok/transfer', [StokBarangController::class, 'transferRequest'])->name('stok.transfer.request');
+    Route::post('stok/transfer/{transfer}/keputusan', [StokBarangController::class, 'keputusanTransfer'])->name('stok.transfer.keputusan');
     Route::post('stok/transfer/{transfer}/kirim', [StokBarangController::class, 'kirimTransfer'])->name('stok.transfer.kirim');
     Route::post('stok/transfer/{transfer}/terima', [StokBarangController::class, 'terimaTransfer'])->name('stok.transfer.terima');
     Route::post('stok/transfer/{transfer}/selesaikan-selisih', [StokBarangController::class, 'selesaikanSelisih'])->name('stok.transfer.selesai-selisih');
@@ -86,6 +91,9 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
     Route::get('pembelian', [PengadaanController::class, 'index'])->name('pembelian.index');
     Route::post('pengadaan/pengajuan', [PengadaanController::class, 'simpanPengajuan'])->name('pengadaan.pengajuan.store');
     Route::post('pengadaan/pengajuan/{pengajuan}/periksa', [PengadaanController::class, 'periksaPengajuan'])->name('pengadaan.pengajuan.periksa');
+    Route::post('pengadaan/pengajuan/{pengajuan}/revisi', [PengadaanController::class, 'revisiPengajuan'])->name('pengadaan.pengajuan.revisi');
+    Route::get('pengadaan/riwayat', [PengadaanController::class, 'riwayat'])->name('pengadaan.riwayat');
+    Route::post('pengadaan/po/{po}/terbit', [PengadaanController::class, 'terbit'])->name('pengadaan.po.terbit');
     Route::post('pengadaan/po', [PengadaanController::class, 'buatPo'])->name('pengadaan.po.store');
     Route::post('pembelian', [PengadaanController::class, 'buatPo'])->name('pembelian.store');
     Route::post('pengadaan/po/{po}/approve', [PengadaanController::class, 'approve'])->name('pengadaan.po.approve');
@@ -114,6 +122,7 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
     Route::post('servis', [ServisController::class, 'store'])->name('servis.store');
     Route::get('servis/{servis}', [ServisController::class, 'show'])->name('servis.show');
     Route::post('servis/{servis}/pemeriksaan', [ServisController::class, 'storePemeriksaan'])->name('servis.pemeriksaan.store');
+    Route::get('servis/{servis}/foto/{foto}', [ServisController::class, 'foto'])->name('servis.foto');
     Route::post('servis/pemeriksaan/{pemeriksaan}/rekomendasi', [ServisController::class, 'storeRekomendasi'])->name('servis.rekomendasi.store');
     Route::post('servis/rekomendasi/{rekomendasi}/pilihan', [ServisController::class, 'updatePilihanRekomendasi'])->name('servis.rekomendasi.pilihan');
     Route::post('servis/{servis}/estimasi', [ServisController::class, 'storeEstimasi'])->name('servis.estimasi.store');

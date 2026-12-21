@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { FileSpreadsheet, Printer, Filter } from 'lucide-react';
+import { useState } from 'react';
 
 export default function LaporanStok({ rows = [], koreksiList = [], summary = {}, cabangList = [], filters = {} }: any) {
     const [cabang, setCabang] = useState(filters.cabang || 'semua');

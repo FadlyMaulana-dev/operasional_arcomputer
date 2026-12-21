@@ -1,11 +1,11 @@
-import { BarcodePreview, PrintBarcode, ScanButton } from '@/components/barcode';
-import { toast } from 'sonner';
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { 
-    Package, Search, Plus, AlertCircle, Edit3, Trash2, 
-    Barcode, Layers, DollarSign, Filter, X, CheckCircle2, Power, Eye
+    Package, Search, Plus, Edit3, Trash2,
+    Barcode, X, Power, Eye
 } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { BarcodePreview, PrintBarcode, ScanButton } from '@/components/barcode';
 
 interface Kategori {
     id_kategori: string;
@@ -127,16 +127,24 @@ export default function BarangIndex({ userBranch, barangs = [], kategoriList = [
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         router.post('/barang', form, {
-            onError: errors => { toast.error(Object.values(errors).join(' ')); },
+            onError: errors => {
+                toast.error(Object.values(errors).join(' '));
+            },
             onSuccess: () => setIsAddOpen(false)
         });
     };
 
     const handleUpdate = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!editItem) return;
+
+        if (!editItem) {
+            return;
+        }
+
         router.put(`/barang/${editItem.id_barang}`, form, {
-            onError: errors => { toast.error(Object.values(errors).join(' ')); },
+            onError: errors => {
+                toast.error(Object.values(errors).join(' '));
+            },
             onSuccess: () => setEditItem(null)
         });
     };
@@ -392,7 +400,9 @@ export default function BarangIndex({ userBranch, barangs = [], kategoriList = [
                                 <h3 className="font-bold text-slate-900 text-lg">
                                     {isAddOpen ? 'Tambah Barang Baru' : `Ubah Barang (${editItem?.id_barang})`}
                                 </h3>
-                                <button onClick={() => { setIsAddOpen(false); setEditItem(null); }} className="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
+                                <button onClick={() => {
+                                    setIsAddOpen(false); setEditItem(null);
+                                }} className="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
@@ -418,7 +428,11 @@ export default function BarangIndex({ userBranch, barangs = [], kategoriList = [
                                             id="barang-barcode"
                                             type="text"
                                             value={form.barcode}
-                                            onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                }
+                                            }}
                                             onChange={(e) => setForm({ ...form, barcode: e.target.value })}
                                             placeholder={form.id_barang || 'Kode pabrik'}
                                             className="min-w-0 flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -565,7 +579,9 @@ export default function BarangIndex({ userBranch, barangs = [], kategoriList = [
                                 <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
                                     <button
                                         type="button"
-                                        onClick={() => { setIsAddOpen(false); setEditItem(null); }}
+                                        onClick={() => {
+                                            setIsAddOpen(false); setEditItem(null);
+                                        }}
                                         className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 rounded-xl"
                                     >
                                         Batal

@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { Wrench, Search, Plus, Laptop, ArrowRight, CheckCircle2, Clock, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { id } from 'date-fns/locale';
+import { Wrench, Search, Plus, Laptop, ArrowRight, CheckCircle2, Clock, X } from 'lucide-react';
+import { useState } from 'react';
 
 const statusColor: Record<string, string> = {
     Menunggu: 'bg-yellow-50 text-yellow-700 border-yellow-200',

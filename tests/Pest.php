@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /*
@@ -15,8 +15,22 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
- // ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Isolasi kontrak Fortify bawaan. Kolom email dan 2FA hanya ada pada fixture ini.
+pest()->beforeEach(function () {
+    if (DB::getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== ':memory:') {
+        throw new RuntimeException('Tes Fortify memerlukan SQLite :memory:');
+    }
+    DB::statement('CREATE TABLE pengguna (
+        id_pengguna TEXT PRIMARY KEY, username TEXT UNIQUE, role TEXT, id_cabang TEXT,
+        password TEXT, remember_token TEXT, email TEXT UNIQUE, email_verified_at TEXT,
+        two_factor_secret TEXT, two_factor_recovery_codes TEXT, two_factor_confirmed_at TEXT
+    )');
+    DB::statement('CREATE TABLE password_reset_tokens (email TEXT PRIMARY KEY, token TEXT, created_at TEXT)');
+})->in('Feature/Settings', ...array_filter(glob(__DIR__.'/Feature/Auth/*Test.php'),
+    fn ($path) => !str_ends_with($path, 'StaffLoginRedirectTest.php')
+));
 
 /*
 |--------------------------------------------------------------------------

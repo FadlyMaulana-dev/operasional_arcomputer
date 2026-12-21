@@ -1,16 +1,4 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
-import AppLogoIcon from '@/components/app-logo-icon';
-import { store } from '@/routes/login';
-import { request } from '@/routes/password';
 import {
     ArrowRight,
     CheckCircle2,
@@ -22,6 +10,19 @@ import {
     UserCheck,
     Wrench,
 } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
+import { createPortal } from 'react-dom';
+import AppLogoIcon from '@/components/app-logo-icon';
+import InputError from '@/components/input-error';
+import PasswordInput from '@/components/password-input';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
+import { store } from '@/routes/login';
+import { request } from '@/routes/password';
 
 type Props = {
     status?: string;
@@ -375,17 +376,19 @@ const css = `
 }
 `;
 
+const subscribe = () => () => {};
+
 export default function Login({ status, canResetPassword }: Props) {
     const [selectedRole, setSelectedRole] = useState<Role>('admin');
-    const [mounted, setMounted] = useState(false);
+    const mounted = useSyncExternalStore(subscribe, () => true, () => false);
     const currentYear = new Date().getFullYear();
     const activeRole = roleList.find((r) => r.id === selectedRole) ?? roleList[0];
 
     // Dirender ke document.body agar tidak terpengaruh layout/CSS induk mana pun.
     useEffect(() => {
-        setMounted(true);
         const previous = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
+
         return () => {
             document.body.style.overflow = previous;
         };
@@ -394,6 +397,7 @@ export default function Login({ status, canResetPassword }: Props) {
     const onRoleKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
         const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
         let next = index;
+
         if (event.key in step) {
             next = (index + step[event.key] + roleList.length) % roleList.length;
         } else if (event.key === 'Home') {
@@ -403,6 +407,7 @@ export default function Login({ status, canResetPassword }: Props) {
         } else {
             return;
         }
+
         event.preventDefault();
         setSelectedRole(roleList[next].id);
         event.currentTarget.parentElement
@@ -552,6 +557,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                             {roleList.map((role, index) => {
                                                 const Icon = role.icon;
                                                 const isSelected = selectedRole === role.id;
+
                                                 return (
                                                     <button
                                                         key={role.id}

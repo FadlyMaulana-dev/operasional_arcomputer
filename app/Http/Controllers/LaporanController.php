@@ -180,12 +180,10 @@ class LaporanController extends Controller
             'total_terbayar' => (float) $rows->sum('nominal_pembayaran'),
         ];
 
-        $qc = DB::table('pemeriksaan_akhir_servis')->select('id_servis')
-            ->selectRaw('MAX(waktu_pemeriksaan) as selesai')->groupBy('id_servis');
+        $qc = DB::table('pemeriksaan_akhir_servis')->select('id_servis', 'waktu_pemeriksaan as selesai', 'status_kelulusan')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY id_servis ORDER BY waktu_pemeriksaan DESC, id_pemeriksaan_akhir DESC) AS urutan');
         $analisis = DB::table('servis as s')->joinSub($qc, 'q', 'q.id_servis', '=', 's.id_servis')
-            ->join('pemeriksaan_akhir_servis as a', function ($join) {
-                $join->on('a.id_servis', '=', 's.id_servis')->on('a.waktu_pemeriksaan', '=', 'q.selesai');
-            })->where('a.status_kelulusan', 'lulus')
+            ->where('q.urutan', 1)->where('q.status_kelulusan', 'lulus')
             ->join('tindakan_perbaikan as t', 't.id_servis', '=', 's.id_servis')
             ->when($mulai, fn ($q) => $q->whereDate('q.selesai', '>=', $mulai))
             ->when($selesai, fn ($q) => $q->whereDate('q.selesai', '<=', $selesai))

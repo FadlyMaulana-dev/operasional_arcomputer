@@ -18,9 +18,9 @@ test('reset password link screen can be rendered', function () {
 test('reset password link can be requested', function () {
     Notification::fake();
 
-    $user = User::factory()->create();
+    $user = User::factory()->create(['username' => 'reset@example.test', 'email' => 'reset@example.test']);
 
-    $this->post(route('password.email'), ['email' => $user->email]);
+    $this->post(route('password.email'), ['username' => $user->username]);
 
     Notification::assertSentTo($user, ResetPassword::class);
 });
@@ -28,9 +28,9 @@ test('reset password link can be requested', function () {
 test('reset password screen can be rendered', function () {
     Notification::fake();
 
-    $user = User::factory()->create();
+    $user = User::factory()->create(['username' => 'reset@example.test', 'email' => 'reset@example.test']);
 
-    $this->post(route('password.email'), ['email' => $user->email]);
+    $this->post(route('password.email'), ['username' => $user->username]);
 
     Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
         $response = $this->get(route('password.reset', $notification->token));
@@ -44,14 +44,14 @@ test('reset password screen can be rendered', function () {
 test('password can be reset with valid token', function () {
     Notification::fake();
 
-    $user = User::factory()->create();
+    $user = User::factory()->create(['username' => 'reset@example.test', 'email' => 'reset@example.test']);
 
-    $this->post(route('password.email'), ['email' => $user->email]);
+    $this->post(route('password.email'), ['username' => $user->username]);
 
     Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
         $response = $this->post(route('password.update'), [
             'token' => $notification->token,
-            'email' => $user->email,
+            'username' => $user->username,
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
@@ -65,11 +65,11 @@ test('password can be reset with valid token', function () {
 });
 
 test('password cannot be reset with invalid token', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['username' => 'reset@example.test', 'email' => 'reset@example.test']);
 
     $response = $this->post(route('password.update'), [
         'token' => 'invalid-token',
-        'email' => $user->email,
+        'username' => $user->username,
         'password' => 'newpassword123',
         'password_confirmation' => 'newpassword123',
     ]);

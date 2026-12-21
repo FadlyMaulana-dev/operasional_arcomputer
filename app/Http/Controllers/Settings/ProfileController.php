@@ -8,6 +8,8 @@ use App\Http\Requests\Settings\ProfileUpdateRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -41,9 +43,17 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        Auth::logout();
+        DB::transaction(function () use ($user) {
+            if ($user->role === 'pemilik' && $user->newQuery()->where('role', 'pemilik')
+                ->lockForUpdate()->get(['id_pengguna'])->count() <= 1) {
+                throw ValidationException::withMessages([
+                    'password' => 'Akun Pemilik terakhir tidak dapat dihapus. Tetapkan Pemilik lain terlebih dahulu.',
+                ]);
+            }
 
-        $user->delete();
+            Auth::logout();
+            $user->delete();
+        });
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

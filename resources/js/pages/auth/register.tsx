@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
-import { login } from '@/routes';
 import { ShieldAlert } from 'lucide-react';
+import { login } from '@/routes';
 
 export default function Register() {
     return (

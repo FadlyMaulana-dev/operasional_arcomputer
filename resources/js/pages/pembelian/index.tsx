@@ -1,8 +1,4 @@
-import { RiwayatKebutuhan } from '@/components/riwayat-kebutuhan';
-import { unduhPdf } from '@/components/dokumen-pdf';
 import { usePage } from '@inertiajs/react';
-import { DetailPenerimaan, SampahSurat, type Dokumen, type Sampah } from '@/components/surat-jalan';
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import {
     ClipboardList,
@@ -12,18 +8,14 @@ import {
     Plus,
     Search,
     CheckCircle2,
-    XCircle,
-    Clock,
-    AlertTriangle,
     ArrowRight,
-    Building2,
-    User,
-    Check,
-    Eye,
-    Repeat,
-    ShieldAlert,
     X
 } from 'lucide-react';
+import { useState } from 'react';
+import { unduhPdf } from '@/components/dokumen-pdf';
+import { RiwayatKebutuhan } from '@/components/riwayat-kebutuhan';
+import { DetailPenerimaan, SampahSurat   } from '@/components/surat-jalan';
+import type {Dokumen, Sampah} from '@/components/surat-jalan';
 
 interface PengajuanItem {
     id_cabang_pemohon: string;
@@ -268,17 +260,24 @@ export default function PengadaanIndex({
 
     const handleSimpanPemeriksaan = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!periksaItem) return;
+
+        if (!periksaItem) {
+            return;
+        }
 
         if (periksaForm.tindakan === 'alokasi') {
             const transfer = Number(periksaForm.jumlah_transfer);
             const beli = Number(periksaForm.jumlah_pembelian);
+
             if (transfer + beli < 1 || transfer + beli > periksaItem.jumlah) {
                 alert(`Total alokasi harus antara 1 dan ${periksaItem.jumlah} unit.`);
+
                 return;
             }
+
             if (transfer > periksaItem.stok_pusat_tersedia) {
                 alert(`Alokasi transfer (${transfer}) melebihi stok tersedia di gudang pusat (${periksaItem.stok_pusat_tersedia} unit).`);
+
                 return;
             }
         }
@@ -291,7 +290,11 @@ export default function PengadaanIndex({
 
     const handleSimpanApproval = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!approvalPo) return;
+
+        if (!approvalPo) {
+            return;
+        }
+
         router.post(`/pengadaan/po/${approvalPo.id_pembelian}/approve`, approvalForm, {
             onSuccess: () => setApprovalPo(null)
         });
@@ -299,7 +302,11 @@ export default function PengadaanIndex({
 
     const handleSimpanPo = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!order) return;
+
+        if (!order) {
+            return;
+        }
+
         router.post('/pengadaan/po', {
             id_supplier: poForm.id_supplier, id_cabang_penerima: order.id_cabang_pemohon,
             tanggal_pembelian: new Date().toLocaleDateString('sv-SE'), catatan: poForm.catatan,
@@ -307,7 +314,9 @@ export default function PengadaanIndex({
                 jumlah: order.jumlah_pembelian, harga_beli: poForm.harga}],
         }, {
             onError: errors => alert(Object.values(errors).join('\n')),
-            onSuccess: () => { setOrder(null); setCurrentTab('po'); }
+            onSuccess: () => {
+                setOrder(null); setCurrentTab('po');
+            }
         });
     };
 
@@ -315,10 +324,13 @@ export default function PengadaanIndex({
         const branch = po.id_cabang_penerima || gudangPusat?.id_toko;
         const warehouse = lokasiPenyimpananList.find(l => l.id_cabang === branch && l.kode_lokasi.endsWith('-GDG'));
         setPlacement({});
+
         if (!warehouse) {
             alert('Gudang cabang penerima tidak aktif atau belum tersedia.');
+
             return;
         }
+
         setPenerimaanPoTarget(po);
         const unfulfilledItems = po.items?.filter(i => i.sisa_belum_diterima > 0) || [];
         const firstItem = unfulfilledItems[0] || po.items?.[0];
@@ -338,12 +350,14 @@ export default function PengadaanIndex({
                 catatan: '',
             });
         }
+
         setIsPenerimaanModalOpen(true);
     };
 
     const handleItemPenerimaanChange = (idBarang: string) => {
         setPlacement({});
         const item = penerimaanPoTarget?.items?.find(i => i.id_barang === idBarang);
+
         if (item) {
             setSelectedDetailItem(item);
             setPenerimaanForm({
@@ -365,19 +379,24 @@ export default function PengadaanIndex({
 
         if (layak + tolak !== datang) {
             alert(`Total barang layak (${layak}) + barang ditolak (${tolak}) harus sama dengan barang datang (${datang}).`);
+
             return;
         }
 
         if (selectedDetailItem && layak > selectedDetailItem.sisa_belum_diterima) {
             alert(`Jumlah layak (${layak}) tidak boleh melampaui sisa pesanan (${selectedDetailItem.sisa_belum_diterima} unit).`);
+
             return;
         }
 
         const penempatan = Object.entries(placement).filter(([,qty]) => qty > 0).map(([id_lokasi, jumlah]) => ({id_lokasi, jumlah}));
+
         if (penempatan.length && penempatan.reduce((sum, row) => sum + row.jumlah, 0) !== layak) {
             alert('Jumlah penempatan harus sama dengan jumlah layak.');
+
             return;
         }
+
         router.post('/pengadaan/penerimaan', { ...penerimaanForm, penempatan }, {
             onError: errors => alert(Object.values(errors)[0]),
             onSuccess: () => setIsPenerimaanModalOpen(false)
@@ -447,7 +466,9 @@ export default function PengadaanIndex({
 
                     <div hidden={canReview}>
                         <button
-                                onClick={() => { setBarangQuery(''); setRevision(''); setPengajuanForm({id_barang: barangs[0]?.id_barang || '', jumlah:1, lokasi_pemohon:lokasiList[0]?.nama_toko || '', alasan:'', status:'diajukan'}); setIsAddPengajuanOpen(true); }}
+                                onClick={() => {
+                                    setBarangQuery(''); setRevision(''); setPengajuanForm({id_barang: barangs[0]?.id_barang || '', jumlah:1, lokasi_pemohon:lokasiList[0]?.nama_toko || '', alasan:'', status:'diajukan'}); setIsAddPengajuanOpen(true);
+                                }}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-bold text-xs shadow-xs transition"
                         >
                             <Plus className="w-4 h-4 text-blue-600" /> Buat Pengajuan Kebutuhan
@@ -572,6 +593,7 @@ export default function PengadaanIndex({
                                     <tbody className="divide-y divide-slate-100">
                                         {daftarPengajuan.map((p) => {
                                             const badge = getPengajuanStatusBadge(p.status);
+
                                             return (
                                                 <tr key={p.id_pengajuan} className="hover:bg-slate-50/60 transition">
                                                     <td className="px-5 py-3.5 font-mono font-bold text-blue-700">
@@ -696,6 +718,7 @@ export default function PengadaanIndex({
                                     <tbody className="divide-y divide-slate-100">
                                         {daftarPo.filter(p => p.status === 'menunggu_persetujuan').map((po) => {
                                             const badge = getPoStatusBadge(po.status);
+
                                             return (
                                                 <tr key={po.id_pembelian} className="hover:bg-slate-50/60 transition">
                                                     <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
@@ -796,6 +819,7 @@ export default function PengadaanIndex({
                                         {daftarPo.map((po) => {
                                             const badge = getPoStatusBadge(po.status);
                                             const canReceive = inArray(po.status, ['disetujui', 'diterima_sebagian']) && !po.semua_diterima;
+
                                             return (
                                                 <tr key={po.id_pembelian} className="hover:bg-slate-50/60 transition">
                                                     <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
@@ -832,7 +856,9 @@ export default function PengadaanIndex({
                                                             Rincian
                                                         </button>
                                             {po.status === 'draf' && <button className="rounded-lg bg-indigo-600 p-2 text-white" onClick={() => {
-                                                if (confirm('Sudah memesan ke supplier?')) router.post(`/pengadaan/po/${po.id_pembelian}/terbit`, {}, { onError: errors => alert(Object.values(errors)[0]) });
+                                                if (confirm('Sudah memesan ke supplier?')) {
+                                                    router.post(`/pengadaan/po/${po.id_pembelian}/terbit`, {}, { onError: errors => alert(Object.values(errors)[0]) });
+                                                }
                                             }}>Konfirmasi dipesan</button>}
                                                         {canReceive && (
                                                             <button
@@ -1516,9 +1542,7 @@ export default function PengadaanIndex({
     );
 }
 
-function inArray(needle: string, haystack: string[]): boolean {
-    return haystack.includes(needle);
-}
+
 
 PengadaanIndex.layout = {
     breadcrumbs: [

@@ -271,7 +271,7 @@ class ServisController extends Controller
             ->leftJoin('pengguna as u', 'u.id_pengguna', '=', 'pa.id_teknisi')
             ->where('pa.id_servis', $idServis)
             ->select('pa.*', 'u.username as nama_teknisi')
-            ->orderBy('pa.waktu_pemeriksaan', 'desc')
+            ->orderBy('pa.waktu_pemeriksaan', 'desc')->orderByDesc('pa.id_pemeriksaan_akhir')
             ->get();
 
         $riwayatVerifikasi = DB::table('riwayat_verifikasi_biaya_servis as rv')
@@ -415,7 +415,7 @@ class ServisController extends Controller
 
         $pemeriksaanAkhir = DB::table('pemeriksaan_akhir_servis')
             ->where('id_servis', $idServis)
-            ->orderBy('waktu_pemeriksaan', 'desc')
+            ->orderBy('waktu_pemeriksaan', 'desc')->orderByDesc('id_pemeriksaan_akhir')
             ->first();
 
         $tindakans = DB::table('tindakan_perbaikan')
@@ -466,7 +466,7 @@ class ServisController extends Controller
 
         $lulusQc = DB::table('pemeriksaan_akhir_servis')
             ->where('id_servis', $idServis)
-            ->orderByDesc('waktu_pemeriksaan')->value('status_kelulusan') === 'lulus';
+            ->orderByDesc('waktu_pemeriksaan')->orderByDesc('id_pemeriksaan_akhir')->value('status_kelulusan') === 'lulus';
 
         if (!$lulusQc) {
             return redirect()->back()->with('error', 'Nota hanya dapat diteruskan ke Kasir setelah Pemeriksaan Akhir dinyatakan Lulus.');
@@ -1199,14 +1199,19 @@ class ServisController extends Controller
         $validUser = ($user && DB::table('pengguna')->where('id_pengguna', $user->id_pengguna)->exists()) ? $user->id_pengguna : null;
 
         DB::transaction(function () use ($idServis, $validated, $kelulusan, $validUser) {
+            // DATETIME hanya menyimpan detik. Urutkan QC satu servis dalam detik yang sama.
+            DB::table('servis')->where('id_servis', $idServis)->lockForUpdate()->firstOrFail();
+            $time = now()->startOfSecond();
+            $sequence = DB::table('pemeriksaan_akhir_servis')->where('id_servis', $idServis)
+                ->where('waktu_pemeriksaan', $time)->count();
             DB::table('pemeriksaan_akhir_servis')->insert([
-                'id_pemeriksaan_akhir' => substr('QC-' . date('YmdHis') . '-' . strtoupper(Str::random(3)), 0, 30),
+                'id_pemeriksaan_akhir' => sprintf('QC-%s-%04d%s', $time->format('YmdHis'), $sequence, strtoupper(Str::random(8))),
                 'id_servis' => $idServis,
                 'hasil_pengujian' => $validated['hasil_pengujian'],
                 'status_kelulusan' => $kelulusan,
                 'catatan' => $validated['catatan'] ?? null,
                 'id_teknisi' => $validUser,
-                'waktu_pemeriksaan' => now(),
+                'waktu_pemeriksaan' => $time,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -1482,7 +1487,7 @@ class ServisController extends Controller
                     $validated['durasi_garansi'] = $validated['cakupan_garansi'] = $validated['ketentuan_garansi'] = null;
                 }
                 if ($tagihan && DB::table('pemeriksaan_akhir_servis')->where('id_servis', $idServis)
-                    ->orderByDesc('waktu_pemeriksaan')->value('status_kelulusan') !== 'lulus') {
+                    ->orderByDesc('waktu_pemeriksaan')->orderByDesc('id_pemeriksaan_akhir')->value('status_kelulusan') !== 'lulus') {
                     throw new Exception('Unit belum lulus pemeriksaan akhir.');
                 }
                 if ($tagihan && !in_array($tagihan->status_tagihan, ['lunas', 'tidak_ada_tagihan'])) {

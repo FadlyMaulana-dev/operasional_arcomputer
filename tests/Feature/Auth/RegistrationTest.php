@@ -2,24 +2,15 @@
 
 use Laravel\Fortify\Features;
 
-beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::registration());
+test('public registration screen is closed', function () {
+    expect(Features::enabled(Features::registration()))->toBeFalse();
+    $this->get('/register')->assertNotFound();
 });
 
-test('registration screen can be rendered', function () {
-    $response = $this->get(route('register'));
-
-    $response->assertOk();
-});
-
-test('new users can register', function () {
-    $response = $this->post(route('register.store'), [
-        'name' => 'Test User',
-        'email' => 'test@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
-    ]);
-
-    $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+test('public registration cannot create an owner', function () {
+    $this->post('/register', [
+        'username' => 'unauthorized_owner', 'password' => 'secret123', 'role' => 'pemilik',
+    ])->assertNotFound();
+    $this->assertGuest();
+    $this->assertDatabaseCount('pengguna', 0);
 });

@@ -18,8 +18,7 @@ test('profile information can be updated', function () {
     $response = $this
         ->actingAs($user)
         ->patch(route('profile.update'), [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+            'username' => 'test_user',
         ]);
 
     $response
@@ -28,26 +27,15 @@ test('profile information can be updated', function () {
 
     $user->refresh();
 
-    expect($user->name)->toBe('Test User');
-    expect($user->email)->toBe('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($user->username)->toBe('test_user');
 });
 
-test('email verification status is unchanged when the email address is unchanged', function () {
+test('username must be unique', function () {
     $user = User::factory()->create();
-
-    $response = $this
-        ->actingAs($user)
-        ->patch(route('profile.update'), [
-            'name' => 'Test User',
-            'email' => $user->email,
-        ]);
-
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('profile.edit'));
-
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
+    $other = User::factory()->create();
+    $this->actingAs($user)->patch(route('profile.update'), ['username' => $other->username])
+        ->assertSessionHasErrors('username');
+    expect($user->fresh()->username)->toBe($user->username);
 });
 
 test('user can delete their account', function () {
@@ -82,4 +70,11 @@ test('correct password must be provided to delete account', function () {
         ->assertRedirect(route('profile.edit'));
 
     expect($user->fresh())->not->toBeNull();
+});
+test('pemilik terakhir tidak dapat menghapus akun lewat profil', function () {
+    $owner = User::factory()->create(['role' => 'pemilik']);
+    $this->actingAs($owner)->delete(route('profile.destroy'), ['password' => 'password'])
+        ->assertSessionHasErrors('password');
+    $this->assertAuthenticatedAs($owner);
+    $this->assertModelExists($owner);
 });

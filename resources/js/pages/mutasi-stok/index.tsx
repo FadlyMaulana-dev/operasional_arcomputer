@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { 
-    ArrowRightLeft, Search, LogIn, LogOut, RefreshCw, 
-    SlidersHorizontal, Filter, Plus, X, Calendar, MapPin, Package,
-    ShieldCheck, User, Hash, FileText, CheckCircle2, AlertTriangle, ArrowRight
+    ArrowRightLeft, Search,
+    Plus, X, MapPin,
+    ShieldCheck, User, FileText, ArrowRight
 } from 'lucide-react';
+import { useState } from 'react';
 
 interface MutasiItem {
     id_mutasi: string;
@@ -137,13 +137,34 @@ export default function MutasiStokIndex({
     };
 
     const getBadgeStyle = (jenis: string) => {
-        if (jenis.includes('Penerimaan')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        if (jenis.startsWith('Distribusi ')) return 'bg-violet-50 text-violet-700 border-violet-200';
-        if (jenis.includes('Transfer Masuk')) return 'bg-teal-50 text-teal-700 border-teal-200';
-        if (jenis.includes('Transfer Keluar')) return 'bg-blue-50 text-blue-700 border-blue-200';
-        if (jenis.includes('Koreksi') || jenis.includes('Opname')) return 'bg-purple-50 text-purple-700 border-purple-200';
-        if (jenis.includes('Masuk')) return 'bg-green-50 text-green-700 border-green-200';
-        if (jenis.includes('Keluar')) return 'bg-rose-50 text-rose-700 border-rose-200';
+        if (jenis.includes('Penerimaan')) {
+            return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        }
+
+        if (jenis.startsWith('Distribusi ')) {
+            return 'bg-violet-50 text-violet-700 border-violet-200';
+        }
+
+        if (jenis.includes('Transfer Masuk')) {
+            return 'bg-teal-50 text-teal-700 border-teal-200';
+        }
+
+        if (jenis.includes('Transfer Keluar')) {
+            return 'bg-blue-50 text-blue-700 border-blue-200';
+        }
+
+        if (jenis.includes('Koreksi') || jenis.includes('Opname')) {
+            return 'bg-purple-50 text-purple-700 border-purple-200';
+        }
+
+        if (jenis.includes('Masuk')) {
+            return 'bg-green-50 text-green-700 border-green-200';
+        }
+
+        if (jenis.includes('Keluar')) {
+            return 'bg-rose-50 text-rose-700 border-rose-200';
+        }
+
         return 'bg-slate-50 text-slate-700 border-slate-200';
     };
 
@@ -164,6 +185,7 @@ export default function MutasiStokIndex({
             ?? lokasiList.find(l => ['bantul', 'kotagede'].some(kota =>
                 label.includes(kota) && l.nama_toko.toLowerCase().includes(kota)
             ));
+
         if (cabang) {
             tabelCabang.find(l => l.id_toko === cabang.id_toko)?.rows.push(m);
         } else {

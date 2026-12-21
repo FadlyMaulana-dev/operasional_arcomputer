@@ -4,29 +4,47 @@ type Data = { stok: number; minimum: number; terjual: number; dipakai: number; t
 const hari = (selisih: number) => {
     const d = new Date();
     d.setDate(d.getDate() + selisih);
+
     return d.toLocaleDateString('sv-SE');
 };
 
 export function RiwayatKebutuhan({ barang, cabang }: { barang: string; cabang?: string }) {
     const [awal, start] = useState(() => hari(-29));
     const [akhir, end] = useState(() => hari(0));
-    const [info, set] = useState<Data | string>('Memuat…');
+    const key = JSON.stringify([barang, cabang, awal, akhir]);
+    const valid = barang && cabang && awal && akhir && awal <= akhir;
+    const [result, setResult] = useState<{ key: string; value: Data | string }>();
+    const info = !valid ? 'Pilih barang, cabang dan periode yang valid.' : result?.key === key ? result.value : 'Memuat...';
+
     useEffect(() => {
-        if (!barang || !cabang || !awal || !akhir || awal > akhir) {
-            set('Pilih barang, cabang dan periode yang valid.');
+        if (!valid || !cabang) {
             return;
         }
+
         const controller = new AbortController();
-        set('Memuat…');
+        const set = (value: Data | string) => setResult({ key, value });
         fetch('/pengadaan/riwayat?' + new URLSearchParams({ barang, cabang, awal, akhir }), {
             headers: { Accept: 'application/json' }, signal: controller.signal,
         }).then(res => {
-            if (!res.ok) throw Error();
+            if (!res.ok) {
+                throw Error();
+            }
+
             return res.json();
-        }).then(data => { if (!controller.signal.aborted) set(data); })
-            .catch(() => { if (!controller.signal.aborted) set('Riwayat tidak dapat dimuat.'); });
+        }).then(data => {
+            if (!controller.signal.aborted) {
+                set(data);
+            }
+        })
+            .catch(() => {
+                if (!controller.signal.aborted) {
+                    set('Riwayat tidak dapat dimuat.');
+                }
+            });
+
         return () => controller.abort();
-    }, [barang, cabang, awal, akhir]);
+    }, [barang, cabang, awal, akhir, key, valid]);
+
     return <section className="space-y-2 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs">
         <strong>Riwayat penggunaan cabang</strong>
         <div className="flex flex-wrap gap-2">

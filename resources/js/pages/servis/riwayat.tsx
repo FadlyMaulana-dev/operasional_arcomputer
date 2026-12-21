@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { History, Search, Wrench, Eye, FileText, CheckCircle2, XCircle, AlertTriangle, Clock } from 'lucide-react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -68,6 +68,7 @@ export default function ServisRiwayat({ riwayat, filters }: Props) {
 
     const fmtRp = (val: number | string | null | undefined) => {
         const num = Number(val || 0);
+
         return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
     };
 

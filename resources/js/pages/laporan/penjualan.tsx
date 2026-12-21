@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { FileSpreadsheet, Printer, Filter } from 'lucide-react';
+import { useState } from 'react';
 
 export default function LaporanPenjualan({ rows = [], summary = {}, perMetode = [], cabangList = [], filters = {} }: any) {
     const [mulai, setMulai] = useState(filters.tanggal_mulai || '');

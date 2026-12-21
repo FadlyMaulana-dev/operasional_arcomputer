@@ -1,26 +1,18 @@
-import { DistribusiInternal, type Distribution } from '@/components/distribusi-internal';
-import { DetailTransfer, SampahSurat, type Pengiriman, type Sampah } from '@/components/surat-jalan';
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import {
     Box,
-    MapPin,
     AlertTriangle,
     Search,
-    CheckCircle2,
-    X,
-    Plus,
     Warehouse,
     Repeat,
     ClipboardCheck,
-    Check,
-    AlertCircle,
-    ArrowRight,
-    ShieldAlert,
     Building2,
-    Calendar,
-    FileText
 } from 'lucide-react';
+import { useState } from 'react';
+import { DistribusiInternal  } from '@/components/distribusi-internal';
+import type {Distribution} from '@/components/distribusi-internal';
+import { DetailTransfer, SampahSurat   } from '@/components/surat-jalan';
+import type {Pengiriman, Sampah} from '@/components/surat-jalan';
 
 interface Toko {
     id_toko: string;
@@ -162,7 +154,6 @@ export default function StokIndex({
     pengiriman = {},
     sampahSurat = [],
     opname_list = [],
-    kategori_list = [],
     userRole = '',
     filters = {}
 }: Props) {
@@ -180,8 +171,8 @@ export default function StokIndex({
         Number(b.stok_per_lokasi?.[t.id_toko] ?? 0) <= Number(b.batas_minimum_cabang?.[t.id_toko] ?? b.stok_minimum ?? 5)
     ).length, 0);
     const [search, setSearch] = useState<string>(filters.search || '');
-    const [selectedKategori, setSelectedKategori] = useState<string>(filters.kategori || '');
-    const [selectedLokasi, setSelectedLokasi] = useState<string>(filters.lokasi || 'semua');
+    const [selectedKategori] = useState<string>(filters.kategori || '');
+    const [selectedLokasi] = useState<string>(filters.lokasi || 'semua');
 
     // Modal Edit Batas Minimum
     const [isMinModalOpen, setIsMinModalOpen] = useState(false);
@@ -281,10 +272,13 @@ export default function StokIndex({
 
     const handleCreateTransferReq = (e: React.FormEvent) => {
         e.preventDefault();
+
         if (!origin || !destination || origin.id_cabang === destination.id_cabang) {
             alert('Lokasi asal dan lokasi tujuan transfer tidak boleh sama.');
+
             return;
         }
+
         router.post('/stok/transfer', { ...transferReqForm, lokasi_asal: origin.nama_cabang, lokasi_tujuan: destination.nama_cabang }, {
             onSuccess: () => setIsTransferReqOpen(false)
         });
@@ -308,7 +302,11 @@ export default function StokIndex({
 
     const handleKirimTransfer = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!kirimModalItem || sending || !kirimForm.id_lokasi_tujuan || kirimForm.jumlah_kirim < 1 || kirimForm.jumlah_kirim > maxSend) return;
+
+        if (!kirimModalItem || sending || !kirimForm.id_lokasi_tujuan || kirimForm.jumlah_kirim < 1 || kirimForm.jumlah_kirim > maxSend) {
+            return;
+        }
+
         setSending(true);
         router.post(`/stok/transfer/${kirimModalItem.id_transfer}/kirim`, {
             ...kirimForm, terkirim_sebelumnya: kirimModalItem.jumlah_kirim,
@@ -335,12 +333,19 @@ export default function StokIndex({
 
     const handleTerimaTransfer = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!terimaModalItem) return;
-        const total = Number(terimaForm.jumlah_terima_layak) + Number(terimaForm.jumlah_rusak) + Number(terimaForm.jumlah_kurang);
-        if (total > terimaModalItem.jumlah_kirim) {
-            alert(`Total fisik (${total}) melebihi jumlah yang dikirim (${terimaModalItem.jumlah_kirim} unit).`);
+
+        if (!terimaModalItem) {
             return;
         }
+
+        const total = Number(terimaForm.jumlah_terima_layak) + Number(terimaForm.jumlah_rusak) + Number(terimaForm.jumlah_kurang);
+
+        if (total > terimaModalItem.jumlah_kirim) {
+            alert(`Total fisik (${total}) melebihi jumlah yang dikirim (${terimaModalItem.jumlah_kirim} unit).`);
+
+            return;
+        }
+
         router.post(`/stok/transfer/${terimaModalItem.id_transfer}/terima`, { ...terimaForm, total_kirim: terimaModalItem.jumlah_kirim }, {
             onSuccess: () => setTerimaModalItem(null)
         });
@@ -348,7 +353,11 @@ export default function StokIndex({
 
     const handleSelesaikanSelisih = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selisihModalItem) return;
+
+        if (!selisihModalItem) {
+            return;
+        }
+
         router.post(`/stok/transfer/${selisihModalItem.id_transfer}/selesaikan-selisih`, selisihForm, {
             onSuccess: () => setSelisihModalItem(null)
         });
@@ -364,7 +373,11 @@ export default function StokIndex({
 
     const handleKonfirmasiOpname = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!opnameConfirmModal) return;
+
+        if (!opnameConfirmModal) {
+            return;
+        }
+
         router.post(`/stok/opname/${opnameConfirmModal.id_opname}/konfirmasi`, opnameConfirmForm, {
             onSuccess: () => setOpnameConfirmModal(null)
         });
@@ -374,6 +387,7 @@ export default function StokIndex({
         if (status === 'Diterima Berselisih' || statusSelisih === 'menunggu_penyelesaian') {
             return { label: 'Diterima Berselisih', color: 'bg-rose-50 text-rose-700 border-rose-200' };
         }
+
         switch (status) {
             case 'Diajukan':
                 return { label: 'Menunggu Keputusan', color: 'bg-amber-50 text-amber-800 border-amber-200' };
@@ -535,6 +549,7 @@ export default function StokIndex({
                             const jumlahKritisCabang = stok_barang.filter((b) => {
                                 const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
                                 const min = Number(b.batas_minimum_cabang?.[toko.id_toko] ?? b.stok_minimum ?? 5);
+
                                 return qty <= min;
                             }).length;
 
@@ -664,6 +679,7 @@ export default function StokIndex({
                                 .map((b) => {
                                     const qty = Number(b.stok_per_lokasi?.[toko.id_toko] ?? 0);
                                     const min = Number(b.batas_minimum_cabang?.[toko.id_toko] ?? b.stok_minimum ?? 5);
+
                                     return {
                                         ...b,
                                         stok_cabang: qty,
@@ -755,6 +771,7 @@ export default function StokIndex({
                                     ? t.id_cabang_asal === toko.id_toko
                                     : t.lokasi_asal === toko.nama_toko || t.lokasi_asal.toUpperCase().includes(toko.id_toko));
                                 const title = !userBranch ? 'Transfer dari ' + toko.nama_toko : toko.id_toko === userBranch ? 'Keluar dari ' + toko.nama_toko : 'Masuk dari ' + toko.nama_toko;
+
                                 return (
                                     <section key={toko.id_toko} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
                                         <div className={'flex items-center justify-between gap-3 border-b border-slate-200 p-4 ' + (toko.is_pusat ? 'bg-amber-50/50' : 'bg-indigo-50/50')}>
@@ -783,6 +800,7 @@ export default function StokIndex({
                                                         {rows.map((t) => {
                                                             const badge = getTransferBadge(t.status, t.status_selisih);
                                                             const isSelisih = t.status === 'Diterima Berselisih' || t.status_selisih === 'menunggu_penyelesaian';
+
                                                             return (
                                                                 <tr key={t.id_transfer} className="hover:bg-slate-50/60 transition">
                                                                     <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
@@ -830,9 +848,12 @@ export default function StokIndex({
                                                                     {userRole === 'pemilik' && t.status === 'Diajukan' && (['disetujui', 'ditolak'] as const).map(keputusan =>
                                                                         <button key={keputusan} className="rounded-lg border px-2 py-1 text-xs" onClick={() => {
                                                                             const catatan = prompt(keputusan === 'ditolak' ? 'Alasan penolakan (wajib)' : 'Catatan persetujuan (opsional)');
-                                                                            if (catatan !== null) router.post(`/stok/transfer/${t.id_transfer}/keputusan`, { keputusan, catatan }, {
+
+                                                                            if (catatan !== null) {
+                                                                                router.post(`/stok/transfer/${t.id_transfer}/keputusan`, { keputusan, catatan }, {
                                                                                 onError: errors => alert(Object.values(errors).join('\n')),
                                                                             });
+}
                                                                         }}>{keputusan === 'ditolak' ? 'Tolak' : 'Setujui'}</button>
                                                                     )}
                                                                         {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (t.status === 'Disetujui' || (t.status === 'Dalam Pengiriman' && t.jumlah_kirim < t.jumlah_minta)) && (
@@ -891,11 +912,21 @@ export default function StokIndex({
                     <div className="space-y-6">
                         {visibleBranches.map((toko) => {
                             const opnameCabang = opname_list.filter((o) => {
-                                if (o.id_cabang_fisik) return o.id_cabang_fisik === toko.id_toko;
+                                if (o.id_cabang_fisik) {
+                                    return o.id_cabang_fisik === toko.id_toko;
+                                }
+
                                 const lokLower = (o.lokasi || '').toLowerCase();
                                 const namaLower = toko.nama_toko.toLowerCase();
-                                if (lokLower.includes(namaLower) || lokLower.replace(/\s/g, '').includes(toko.id_toko.toLowerCase())) return true;
-                                if (toko.is_pusat && (lokLower.includes('pusat') || lokLower.includes('bantul'))) return true;
+
+                                if (lokLower.includes(namaLower) || lokLower.replace(/\s/g, '').includes(toko.id_toko.toLowerCase())) {
+                                    return true;
+                                }
+
+                                if (toko.is_pusat && (lokLower.includes('pusat') || lokLower.includes('bantul'))) {
+                                    return true;
+                                }
+
                                 return false;
                             });
 
@@ -930,6 +961,7 @@ export default function StokIndex({
                                                         const pending = o.status_tampilan === 'Menunggu Persetujuan';
                                                         const done = ['Sesuai', 'Disesuaikan'].includes(o.status_tampilan);
                                                         const badge = pending ? 'bg-amber-50 text-amber-800' : done ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700';
+
                                                         return (
                                                             <tr key={o.id_opname} className="hover:bg-slate-50/60 [&>td]:px-4 [&>td]:py-4">
                                                                 <td className="min-w-44">
@@ -1165,7 +1197,11 @@ export default function StokIndex({
                                         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"
                                         onChange={(event) => {
                                             const rack = kirimModalItem.rak_asal?.find(r => r.id_lokasi === event.target.value);
-                                            if (!rack) return;
+
+                                            if (!rack) {
+                                                return;
+                                            }
+
                                             setKirimError('');
                                             setKirimForm({ ...kirimForm, id_lokasi_asal: rack.id_lokasi,
                                                 jumlah_kirim: Math.min(rack.jumlah_stok, kirimModalItem.jumlah_minta - kirimModalItem.jumlah_kirim) });

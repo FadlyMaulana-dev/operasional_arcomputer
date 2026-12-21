@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { Users, Search, UserPlus, Edit3, Trash2, Shield, X } from 'lucide-react';
+import { useState } from 'react';
 
 interface PenggunaItem {
     id_pengguna: string;
@@ -62,6 +62,7 @@ export default function PenggunaIndex({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+
         if (editItem) {
             router.put(`/pengguna/${editItem.id_pengguna}`, form, {
                 onSuccess: () => setEditItem(null),
@@ -151,6 +152,7 @@ export default function PenggunaIndex({
                             <tbody className="divide-y divide-slate-100">
                                 {penggunaList.map((u) => {
                                     const badge = roleBadge[u.role] || { label: u.role, cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+
                                     return (
                                         <tr key={u.id_pengguna} className="hover:bg-slate-50">
                                             <td className="px-6 py-4 font-mono text-xs text-slate-500">{u.id_pengguna}</td>
@@ -194,7 +196,9 @@ export default function PenggunaIndex({
                                 <h3 className="font-bold text-slate-900 text-lg">
                                     {editItem ? `Edit Pengguna (${editItem.username})` : 'Tambah Pengguna Baru'}
                                 </h3>
-                                <button onClick={() => { setIsAddOpen(false); setEditItem(null); }} className="p-1 text-slate-400 hover:text-slate-700">
+                                <button onClick={() => {
+                                    setIsAddOpen(false); setEditItem(null);
+                                }} className="p-1 text-slate-400 hover:text-slate-700">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
@@ -243,7 +247,9 @@ export default function PenggunaIndex({
                                     />
                                 </div>
                                 <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                                    <button type="button" onClick={() => { setIsAddOpen(false); setEditItem(null); }} className="px-4 py-2 text-sm text-slate-600">Batal</button>
+                                    <button type="button" onClick={() => {
+                                        setIsAddOpen(false); setEditItem(null);
+                                    }} className="px-4 py-2 text-sm text-slate-600">Batal</button>
                                     <button type="submit" className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium">Simpan</button>
                                 </div>
                             </form>

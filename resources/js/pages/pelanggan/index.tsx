@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { toast } from 'sonner';
 import { Users, Search, UserPlus, Laptop, Trash2, Edit3, Plus, X } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { PhoneInput } from '@/components/phone-input';
 
@@ -80,6 +80,7 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
+
         if (editItem) {
             router.put(`/pelanggan/${editItem.id_pelanggan}`, form, {
                 onError: showErrors,
@@ -88,7 +89,9 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
         } else {
             router.post('/pelanggan', form, {
                 onError: showErrors,
-                onSuccess: () => { setSearch(''); setIsAddOpen(false); },
+                onSuccess: () => {
+                    setSearch(''); setIsAddOpen(false);
+                },
             });
         }
     };
@@ -101,7 +104,11 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
 
     const handleAddDevice = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedPelangganForDevice) return;
+
+        if (!selectedPelangganForDevice) {
+            return;
+        }
+
         router.post(`/pelanggan/${selectedPelangganForDevice.id_pelanggan}/perangkat`, deviceForm, {
             onSuccess: () => {
                 setDeviceForm({ jenis_perangkat: 'Laptop', merek: '', tipe: '', nomor_seri: '' });
@@ -234,7 +241,9 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                 <h3 className="font-bold text-slate-900 text-lg">
                                     {editItem ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru'}
                                 </h3>
-                                <button onClick={() => { setIsAddOpen(false); setEditItem(null); }} className="p-1 text-slate-400 hover:text-slate-700">
+                                <button onClick={() => {
+                                    setIsAddOpen(false); setEditItem(null);
+                                }} className="p-1 text-slate-400 hover:text-slate-700">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
@@ -246,7 +255,9 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                     <input
                                         type="text"
                                         value={form.nama_pelanggan}
-                                        onChange={(e) => { setErrors({...errors, nama_pelanggan: ''}); setForm({ ...form, nama_pelanggan: e.target.value }); }}
+                                        onChange={(e) => {
+                                            setErrors({...errors, nama_pelanggan: ''}); setForm({ ...form, nama_pelanggan: e.target.value });
+                                        }}
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
                                         required
                                     />
@@ -276,7 +287,9 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                         <input
                                             type="email"
                                             value={form.email}
-                                            onChange={(e) => { setErrors({...errors, email: ''}); setForm({ ...form, email: e.target.value }); }}
+                                            onChange={(e) => {
+                                                setErrors({...errors, email: ''}); setForm({ ...form, email: e.target.value });
+                                            }}
                                             className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
                                         />
                                         {errors.email && <p role="alert" className="mt-1 text-xs text-red-700">{errors.email}</p>}
@@ -292,7 +305,9 @@ export default function PelangganIndex({ pelanggan = [], filters = {} }: Props) 
                                     />
                                 </div>
                                 <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                                    <button type="button" onClick={() => { setIsAddOpen(false); setEditItem(null); }} className="px-4 py-2 text-sm text-slate-600">Batal</button>
+                                    <button type="button" onClick={() => {
+                                        setIsAddOpen(false); setEditItem(null);
+                                    }} className="px-4 py-2 text-sm text-slate-600">Batal</button>
                                     <button type="submit" className="px-5 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">Simpan</button>
                                 </div>
                             </form>

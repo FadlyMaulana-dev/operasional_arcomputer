@@ -1,12 +1,12 @@
-import { unduhPdf } from '@/components/dokumen-pdf';
-import { KebutuhanServis } from '@/components/kebutuhan-servis';
-import { useState } from 'react';
-import { toast } from 'sonner';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    Wrench, ArrowLeft, Stethoscope, FileText, Cpu, Receipt, ShieldCheck,
-    Plus, CheckCircle2, XCircle, Clock, PackageCheck, CreditCard, AlertTriangle
+    ArrowLeft, Stethoscope, FileText, Cpu, Receipt, ShieldCheck,
+    Plus, CheckCircle2, XCircle, PackageCheck, CreditCard, AlertTriangle
 } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { unduhPdf } from '@/components/dokumen-pdf';
+import { KebutuhanServis } from '@/components/kebutuhan-servis';
 
 interface Props {
     servis: any;
@@ -125,7 +125,9 @@ export default function ServisShow({
     const sharedReference = references.size === 1 ? estForm.items[0]?.id_rekomendasi || '' : '';
     const totalEstimate = estForm.items.reduce((sum, item) => sum + item.jumlah * item.harga_satuan, 0);
     const editingEstimate = !tagihan && estForm.versi_acuan === Number(latest?.nomor_versi ?? 0);
-    const estimateError = (errors: Record<string, string>) => { toast.error(Object.values(errors).join(' ')); };
+    const estimateError = (errors: Record<string, string>) => {
+        toast.error(Object.values(errors).join(' '));
+    };
     const latestQcPassed = pemeriksaanAkhirs[0]?.status_kelulusan === 'lulus';
     const [tagihanForm, setTagihanForm] = useState({
         id_estimasi_disetujui: approvedEst?.id_estimasi || '',
@@ -142,6 +144,7 @@ export default function ServisShow({
     const localDateTimeNow = () => {
         const d = new Date();
         const pad = (n: number) => String(n).padStart(2, '0');
+
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     };
 
@@ -158,11 +161,19 @@ export default function ServisShow({
     });
 
     const previewAkhirGaransi = (() => {
-        if (!serahForm.durasi_hari || Number(serahForm.durasi_hari) <= 0) return '-';
+        if (!serahForm.durasi_hari || Number(serahForm.durasi_hari) <= 0) {
+            return '-';
+        }
+
         const base = serahForm.waktu_penyerahan ? new Date(serahForm.waktu_penyerahan) : new Date();
-        if (isNaN(base.getTime())) return '-';
+
+        if (isNaN(base.getTime())) {
+            return '-';
+        }
+
         const end = new Date(base);
         end.setDate(end.getDate() + Number(serahForm.durasi_hari) - 1);
+
         return end.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
     })();
 
@@ -209,7 +220,11 @@ export default function ServisShow({
     const handleRekomendasiSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const targetPem = rekForm.id_pemeriksaan || pemeriksaans[0]?.id_pemeriksaan;
-        if (!targetPem) return;
+
+        if (!targetPem) {
+            return;
+        }
+
         router.post(`/servis/pemeriksaan/${targetPem}/rekomendasi`, rekForm, {
             onSuccess: () => setRekForm({ ...rekForm, uraian_rekomendasi: '', catatan: '' }),
         });
@@ -217,8 +232,15 @@ export default function ServisShow({
 
     const handleEstimasiSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!editingEstimate || savingEstimate) return;
-        if (references.size > 1 && !confirm('Rujukan rekomendasi berbeda antarbaris. Tetap simpan estimasi ini?')) return;
+
+        if (!editingEstimate || savingEstimate) {
+            return;
+        }
+
+        if (references.size > 1 && !confirm('Rujukan rekomendasi berbeda antarbaris. Tetap simpan estimasi ini?')) {
+            return;
+        }
+
         setSavingEstimate(true);
         router.post(`/servis/${servis.id_servis}/estimasi`, { ...estForm, draf: (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'draf' }, {
             onError: estimateError,
@@ -266,7 +288,11 @@ export default function ServisShow({
 
     const handleBayarSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!tagihan) return;
+
+        if (!tagihan) {
+            return;
+        }
+
         router.post(`/servis/tagihan/${tagihan.id_tagihan_servis}/bayar`, bayarForm);
     };
 
@@ -350,6 +376,7 @@ export default function ServisShow({
                         { id: 'penyerahan', label: '5. Penyerahan Unit & Garansi', icon: ShieldCheck },
                     ].map((t) => {
                         const Icon = t.icon;
+
                         return (
                             <button
                                 key={t.id}
@@ -717,6 +744,7 @@ export default function ServisShow({
                                     const remaining = Number(k.jumlah_disetujui ?? k.jumlah_dibutuhkan) - Number(k.total_dipakai);
                                     const stock = Number(brgObj?.total_stok ?? 0);
                                     const canUse = remaining > 0 && stock > 0 && !perluPersetujuanUlang;
+
                                     return (
                                         <div key={k.id_kebutuhan_sparepart} className="p-4 rounded-xl border border-slate-200 space-y-2">
                                             <div className="flex justify-between items-center">
@@ -1215,7 +1243,7 @@ export default function ServisShow({
                                     </div>
                                 </div>
                                 <div className="text-xs text-indigo-700 bg-indigo-50 px-3 py-2 rounded-lg border border-indigo-200">
-                                    Perkiraan Tanggal Akhir Garansi (dihitung dari tanggal serah terima): <strong>{previewAkhirGaransi}</strong>
+                                    Garansi sampai <strong>{previewAkhirGaransi}</strong>. Tanggal serah terima dihitung sebagai hari pertama.
                                 </div>
                                 <textarea
                                     value={serahForm.ketentuan_garansi}

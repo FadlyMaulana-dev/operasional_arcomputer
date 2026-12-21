@@ -1,12 +1,12 @@
-import { ScanButton } from '@/components/barcode';
-import { toast } from 'sonner';
-import { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
+import { format } from 'date-fns';
+import { id } from 'date-fns/locale';
 import {
     ShoppingCart, Search, Plus, Trash2, Tag, Eye, X, CheckCircle2, Power, Receipt, Printer, Wrench, CreditCard, Barcode
 } from 'lucide-react';
-import { format } from 'date-fns';
-import { id } from 'date-fns/locale';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { ScanButton } from '@/components/barcode';
 
 interface DetailPenjualanItem {
     id_detail_penjualan: string;
@@ -156,6 +156,7 @@ export default function PenjualanIndex({
         const stocked = options.filter(l => Number(barang?.stok_per_lokasi?.[l.id_lokasi]) > 0);
         const rack = stocked.find(l => l.kode_lokasi.endsWith('-ETL'))
             ?? stocked.find(l => /-R0[123]$/.test(l.kode_lokasi));
+
         return (rack ?? stocked.find(l => l.kode_lokasi.endsWith('-GDG')) ?? stocked[0] ?? options[0])?.id_lokasi || '';
     };
 
@@ -196,7 +197,11 @@ export default function PenjualanIndex({
 
     const handlePrintStruk = (trx: PenjualanItem) => {
         const win = window.open('', '_blank', 'width=420,height=680');
-        if (!win) return;
+
+        if (!win) {
+            return;
+        }
+
         const rowsHtml = (trx.items || []).map((it) => `
             <tr>
                 <td>${escapeHtml(it.nama_barang)}<br/><small>${it.jumlah} x Rp ${Number(it.harga).toLocaleString('id-ID')}</small></td>
@@ -248,8 +253,12 @@ export default function PenjualanIndex({
     };
 
     const filteredBarangsForPos = barangs.filter((b) => {
-        if (!barangQuery.trim()) return true;
+        if (!barangQuery.trim()) {
+            return true;
+        }
+
         const q = barangQuery.toLowerCase();
+
         return (
             b.nama_barang.toLowerCase().includes(q) ||
             b.id_barang.toLowerCase().includes(q) ||
@@ -262,6 +271,7 @@ export default function PenjualanIndex({
     const handleQuickPickBarang = (barang: BarangOption) => {
         const firstLoc = lokasiPenjualan(posForm.id_cabang, barang);
         const existingIdx = posForm.items.findIndex((it) => it.id_barang === barang.id_barang);
+
         if (existingIdx >= 0) {
             updateCartRow(existingIdx, { jumlah: Number(posForm.items[existingIdx].jumlah || 0) + 1 });
         } else if (posForm.items.length === 1 && !posForm.items[0].id_barang) {
@@ -280,12 +290,14 @@ export default function PenjualanIndex({
                 ]
             });
         }
+
         setBarangQuery('');
     };
 
     const pickCode = (input: string) => {
         const code = input.trim().toLowerCase();
         const matches = barangs.filter(b => b.barcode?.toLowerCase() === code || b.id_barang.toLowerCase() === code);
+
         if (matches.length === 1) {
             handleQuickPickBarang(matches[0]);
         } else {
@@ -321,7 +333,10 @@ export default function PenjualanIndex({
     };
 
     const handleRemoveCartRow = (idx: number) => {
-        if (posForm.items.length <= 1) return;
+        if (posForm.items.length <= 1) {
+            return;
+        }
+
         setPosForm({
             ...posForm,
             items: posForm.items.filter((_, i) => i !== idx)
@@ -332,13 +347,21 @@ export default function PenjualanIndex({
         setPosForm({
             ...posForm,
             items: posForm.items.map((row, i) => {
-                if (i !== idx) return row;
+                if (i !== idx) {
+                    return row;
+                }
+
                 const next = { ...row, ...patch };
+
                 if (patch.id_barang) {
                     const brg = barangs.find(b => b.id_barang === patch.id_barang);
                     next.id_lokasi_asal = lokasiPenjualan(posForm.id_cabang, brg);
-                    if (brg) next.harga_satuan = Number(brg.harga_jual || 0);
+
+                    if (brg) {
+                        next.harga_satuan = Number(brg.harga_jual || 0);
+                    }
                 }
+
                 return next;
             })
         });
@@ -357,10 +380,15 @@ export default function PenjualanIndex({
     const [posError, setPosError] = useState('');
     const cekStok = () => {
         const totals = new Map<string, { nama: string; kode: string; tersedia: number; jumlah: number }>();
+
         for (const item of posForm.items) {
             const barang = barangs.find(b => b.id_barang === item.id_barang);
             const lokasi = lokasiCabang.find(l => l.id_lokasi === item.id_lokasi_asal);
-            if (!barang || !lokasi) continue;
+
+            if (!barang || !lokasi) {
+                continue;
+            }
+
             const key = JSON.stringify([item.id_barang, item.id_lokasi_asal]);
             const total = totals.get(key) ?? {
                 nama: barang.nama_barang,
@@ -371,21 +399,26 @@ export default function PenjualanIndex({
             total.jumlah += Number(item.jumlah);
             totals.set(key, total);
         }
+
         for (const { nama, kode, tersedia, jumlah } of totals.values()) {
             if (jumlah > tersedia) {
                 return `Stok ${nama} di ${kode} tidak cukup. Tersedia ${tersedia} unit, diminta ${jumlah} unit.`;
             }
         }
+
         return '';
     };
     const stokError = isPosOpen ? cekStok() : '';
 
     const handleSubmitPos = (e: React.FormEvent) => {
         e.preventDefault();
+
         if (stokError) {
             toast.error(stokError);
+
             return;
         }
+
         router.post('/penjualan', posForm, {
             onError: errors => {
                 const message = String(Object.values(errors)[0] || 'Transaksi gagal disimpan.');
@@ -429,7 +462,9 @@ export default function PenjualanIndex({
                             </button>
                         )}
                         <button
-                            onClick={() => { setPosError(''); setIsPosOpen(true); }}
+                            onClick={() => {
+                                setPosError(''); setIsPosOpen(true);
+                            }}
                             className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors shadow-sm text-sm"
                         >
                             <ShoppingCart className="w-4 h-4" /> Transaksi Kasir Baru
@@ -620,7 +655,10 @@ export default function PenjualanIndex({
                                                     )}
                                         {ts.status_tagihan === 'belum_dibayar' && <button className="text-xs text-orange-700" onClick={() => {
                                             const alasan = prompt('Rincian yang perlu dikoreksi teknisi')?.trim();
-                                            if (alasan) router.post(`/servis/${ts.id_servis}/verifikasi-biaya`, {jenis_peristiwa: 'koreksi', catatan_koreksi: alasan});
+
+                                            if (alasan) {
+                                                router.post(`/servis/${ts.id_servis}/verifikasi-biaya`, {jenis_peristiwa: 'koreksi', catatan_koreksi: alasan});
+                                            }
                                         }}>Minta Koreksi</button>}
                                                     {ts.id_tagihan_servis && ts.status_tagihan === 'belum_dibayar' && (
                                                         <button
@@ -802,6 +840,7 @@ export default function PenjualanIndex({
                                         <div className="max-h-36 overflow-y-auto bg-white border border-blue-200 rounded-lg divide-y divide-slate-100">
                                             {filteredBarangsForPos.slice(0, 8).map((b) => {
                                                 const stokCabang = b.stok_per_cabang?.[posForm.id_cabang] ?? 0;
+
                                                 return (
                                                     <button
                                                         key={b.id_barang}

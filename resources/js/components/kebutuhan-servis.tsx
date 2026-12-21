@@ -51,19 +51,24 @@ export function KebutuhanServis({
     const linked = candidates.find((o) => Number(o.terkait_servis) === 1);
     const field =
         'mt-1 block w-full min-w-0 rounded-lg border bg-white p-2 text-sm disabled:bg-slate-100';
-    if (pending)
+
+    if (pending) {
         return (
             <p className="text-sm text-amber-800">
                 Tunggu persetujuan estimasi terbaru untuk mencatat kebutuhan.
             </p>
         );
-    if (estimated && !line)
+}
+
+    if (estimated && !line) {
         return (
             <p className="text-sm text-slate-600">
                 Tidak ada rincian sparepart yang belum dicatat pada estimasi
                 ini.
             </p>
         );
+}
+
     return (
         <div className="space-y-3 rounded-xl border bg-slate-50 p-4 text-xs">
             <label className="block font-semibold">
@@ -114,7 +119,10 @@ export function KebutuhanServis({
                         busy,
                     }}
                     send={(data, ajukan) => {
-                        if (busy) return;
+                        if (busy) {
+                            return;
+                        }
+
                         setBusy(true);
                         setError('');
                         router.post(
@@ -182,7 +190,10 @@ function KebutuhanForm({
         !Number.isInteger(qty) ||
         !Number.isInteger(approved);
     function submit(ajukan: boolean) {
-        if (invalid) return;
+        if (invalid) {
+            return;
+        }
+
         send(
             {
                 id_barang: part.id_barang,
@@ -195,6 +206,7 @@ function KebutuhanForm({
             ajukan,
         );
     }
+
     return (
         <>
             <div className="rounded-lg border bg-white p-3">

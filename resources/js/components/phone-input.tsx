@@ -17,6 +17,7 @@ export function PhoneInput({
     const valid = (text: string) =>
         (supplier ? /^\+?[0-9 ()-]*$/ : /^\+?[0-9 -]*$/).test(text);
     const legacy = !valid(value);
+
     return (
         <>
             <input
@@ -50,6 +51,7 @@ export function PhoneInput({
                         input.value.slice(
                             input.selectionEnd ?? input.value.length,
                         );
+
                     if (!valid(next)) {
                         event.preventDefault();
                         setWarning(true);
@@ -59,8 +61,10 @@ export function PhoneInput({
                     if (!valid(event.target.value)) {
                         event.target.value = legacy ? '' : value;
                         setWarning(true);
+
                         return;
                     }
+
                     setWarning(false);
                     onValue(event.target.value);
                 }}

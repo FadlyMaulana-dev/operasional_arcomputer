@@ -83,7 +83,11 @@ export function DistribusiInternal({
                 className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    if (!valid || busy) return;
+
+                    if (!valid || busy) {
+                        return;
+                    }
+
                     setBusy(true);
                     const result =
                         qty +

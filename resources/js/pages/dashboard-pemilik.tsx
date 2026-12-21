@@ -1,4 +1,3 @@
-import { historyLink, ownerTools } from '@/components/owner-navigation';
 import { Head, Link } from '@inertiajs/react';
 import {
     ArrowRight,
@@ -8,6 +7,7 @@ import {
     PackageSearch,
     Repeat,
 } from 'lucide-react';
+import { historyLink, ownerTools } from '@/components/owner-navigation';
 
 const queues = [
     {
@@ -173,6 +173,7 @@ export default function DashboardPemilik({
                             selisih,
                         }) => {
                             const share = omzet ? (nilai / omzet) * 100 : 0;
+
                             return (
                                 <div key={nama} className="mt-5 text-sm">
                                     <div className="flex flex-wrap justify-between gap-1 font-semibold">
@@ -278,9 +279,14 @@ const percent = (value: number, total: number) =>
         : '—';
 
 function change(value: number, previous: number) {
-    if (!previous)
+    if (!previous) {
         return value ? 'Belum ada nilai pembanding' : 'Belum ada aktivitas';
-    if (value === previous) return 'Tetap';
+    }
+
+    if (value === previous) {
+        return 'Tetap';
+    }
+
     return (
         (value > previous ? 'Naik ' : 'Turun ') +
         percent(Math.abs(value - previous), previous)

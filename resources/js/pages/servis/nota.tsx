@@ -1,7 +1,7 @@
-import { unduhPdf } from '@/components/dokumen-pdf';
-import React, { useRef } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Printer, Download, ArrowLeft, CheckCircle2, Wrench } from 'lucide-react';
+import React, { useRef } from 'react';
+import { unduhPdf } from '@/components/dokumen-pdf';
 import { Button } from '@/components/ui/button';
 
 interface Props {
@@ -30,6 +30,7 @@ export default function ServisNota({
 
     const fmtRp = (val: number | string | null | undefined) => {
         const num = Number(val || 0);
+
         return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
     };
 
@@ -39,7 +40,9 @@ export default function ServisNota({
     const totalTagihan = tagihan ? Number(tagihan.total_tagihan || 0) : biayaJasa + biayaSparepart;
 
     const downloadPdf = () => {
-        if (notaRef.current) void unduhPdf('Nota Hasil Servis', servis.nomor_servis, notaRef.current.innerText.split('\n'));
+        if (notaRef.current) {
+            void unduhPdf('Nota Hasil Servis', servis.nomor_servis, notaRef.current.innerText.split('\n'));
+        }
     };
 
     return (

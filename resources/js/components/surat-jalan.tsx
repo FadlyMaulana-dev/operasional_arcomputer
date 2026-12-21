@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { Download, Trash2, Undo2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState  } from 'react';
+import type {ReactNode} from 'react';
 import {
     Dialog,
     DialogContent,
@@ -92,7 +93,11 @@ export function SampahSurat({
     children: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
-    if (!['pemilik', 'admin', 'gudang'].includes(role)) return <>{children}</>;
+
+    if (!['pemilik', 'admin', 'gudang'].includes(role)) {
+        return <>{children}</>;
+    }
+
     return (
         <>
             <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -197,7 +202,9 @@ export function DetailTransfer({
         <Dialog
             open
             onOpenChange={(open) => {
-                if (!open) close();
+                if (!open) {
+                    close();
+                }
             }}
         >
             <DialogContent className={panel}>
@@ -275,6 +282,7 @@ export function DetailPenerimaan({
         lampiran: null as File | null,
     });
     const [open, setOpen] = useState(false);
+
     return (
         <>
             <button

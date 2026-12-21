@@ -70,6 +70,7 @@ export default function DetailPelanggan({
         ['Email', profile.email],
         ['Alamat', profile.alamat],
     ];
+
     return (
         <div className="min-w-0 space-y-5 bg-slate-50 p-4 text-sm text-slate-800 md:p-7">
             <Head title={'Detail Pelanggan · ' + profile.nama_pelanggan} />

@@ -18,3 +18,17 @@ Sembilan skenario lulus dalam cakupan yang diperiksa. Satu dilewati. Ringkasan h
 | 10 | Pemulihan | Lulus pada MySQL uji. 50 tabel dan 470 baris cocok setelah menyamakan penulisan charset dan memeriksa kolasi aktual. |
 
 Pengujian paralel dan pemulihan memakai skrip sementara. Ulangi di lingkungan terpisah jika alur berubah. Backup lokal saat pengujian belum dienkripsi. Simpan salinan terenkripsi di lokasi terpisah sebelum penggunaan operasional.
+
+## Pengujian ulang 18 Desember 2026
+
+Setelah perbaikan, 79 tes Pest lulus dengan 1.418 asersi. Tidak ada tes gagal atau dilewati. Dua tes registrasi kini memastikan halaman pendaftaran publik tertutup dan permintaan langsung tidak dapat membuat akun Pemilik. Pengujian memakai SQLite dalam memori dan MySQL khusus pengujian. Lihat [panduan menjalankan tes](../TESTING.md#pengujian-otomatis) untuk batas pengujian Fortify.
+
+- Pengadaan mengikuti alokasi oleh Pemilik, pembuatan dan penerbitan PO, lalu penerimaan bertahap. Tes menolak penerimaan draf dan jumlah yang melebihi sisa.
+- Tes transfer memeriksa penolakan pengiriman sebelum persetujuan, selisih, mutasi dan penerimaan. Koreksi opname menunggu keputusan Pemilik. Admin dan staf tidak dapat mengambil keputusan khusus Pemilik. Pemilik terakhir tidak bisa menghapus akun melalui profil.
+- Kasir diuji dengan barang dan rak yang sama pada dua baris. Permintaan empat unit ditolak saat saldo dua unit, dan saldo tetap dua.
+- Dua hasil QC baru pada detik yang sama diurutkan berdasarkan urutan pencatatan. Pengujian mencakup QC gagal lalu lulus, tagihan dan serah terima. Garansi 30 hari yang dimulai 1 Desember berakhir 30 Desember karena tanggal serah terima dihitung sebagai hari pertama.
+- Pemeriksaan sintaks 162 berkas PHP, TypeScript, ESLint dan build produksi lulus. Tidak ada perubahan skema.
+
+Chrome menggunakan emulasi 360 dan 390 piksel dengan salinan sementara data uji. Delapan akun dari lima peran membuka menu dan keluar pada setiap ukuran. Dalam 156 kunjungan halaman, lebar dokumen tidak melebihi layar. Tabel lebar digeser dalam wadahnya. Pengujian mencakup pergantian cabang pada empat tab stok serta modal data master, pengajuan, transfer, opname, kasir, diskon, dan servis.
+
+Kunjungan mencakup halaman yang berulang. Pada akun cabang kedua, pemeriksaan difokuskan pada stok antarcabang dan pengajuan. Uji tambahan kasir 390 piksel diulang setelah waktu tunggu login habis dan berhasil menambah baris keranjang. Pengujian ini tidak mencakup ponsel fisik atau setiap variasi isi formulir. Alur penyimpanan transaksi diuji melalui rute aplikasi.

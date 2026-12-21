@@ -6,9 +6,15 @@ Gunakan database uji terpisah untuk semua transaksi. Jika hanya ingin melihat fi
 
 Catat tanggal, akun, nomor transaksi, saldo aktual Bantul dan Kotagede, serta hasil lulus atau gagal di setiap tahap. Jika saldo berbeda, klik **Perbarui**, periksa Riwayat Mutasi Stok dan hentikan transaksi berikutnya sampai penyebabnya jelas.
 
+## Pengujian otomatis
+
+Jalankan `php artisan test` dari direktori proyek. Tes fitur memakai SQLite dalam memori. Tes operasional di [OperationalTestCase](tests/OperationalTestCase.php) memakai MySQL db_operasional_arcomputer_test dengan migrasi lengkap, data contoh Bantul dan Kotagede, serta transaksi yang dibatalkan setelah setiap tes. Periksa jumlah tes yang dilewati jika koneksi MySQL tidak tersedia.
+
+Tes Fortify memakai kolom email dan autentikasi dua faktor khusus SQLite. Hasilnya hanya memverifikasi perilaku pustaka dengan data simulasi. Akun operasional menggunakan username. Passkey terkait tabel users lama tidak ditampilkan untuk akun pengguna.
+
 ## 1. Login dan hak akses
 
-1. Masuk sebagai Pemilik dengan akun `admin_ar`. Buka **Persediaan → Cek Stok Antarcabang**. Pastikan ada kolom kedua cabang dan total.
+1. Masuk sebagai Pemilik dengan akun `pemilik_ar`. Buka **Persediaan → Cek Stok Antarcabang**. Pastikan ada kolom kedua cabang dan total.
 2. Ulangi dengan Gudang Bantul `gudang_atox` dan Gudang Kotagede `gudang_kotagede`. Periksa label **Cabang Anda** sesuai akun.
 3. Masuk sebagai Kasir `kasir_penjualan` atau `kasir_kotagede`. Cari menu yang sama di **Transaksi Kasir**. Untuk Teknisi `teknisi_servis` atau `servis_kotagede`, lihat **Layanan Servis**.
 4. Pastikan halaman hanya menampilkan ketersediaan. Tidak ada harga modal, nilai aset, riwayat mutasi atau tombol transaksi. Keluar dari akun dan buka `/stok-antarcabang`. Aplikasi harus meminta login.

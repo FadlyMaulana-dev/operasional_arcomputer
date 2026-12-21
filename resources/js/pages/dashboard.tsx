@@ -1,21 +1,12 @@
 import { Head, Link, usePage, router } from '@inertiajs/react';
-import { useState } from 'react';
-import type { User } from '@/types';
 import {
     AlertTriangle,
     Repeat,
     ClipboardList,
     PackageCheck,
-    MapPin,
     ArrowRight,
-    TrendingUp,
-    TrendingDown,
     Clock,
-    RefreshCw,
     ShieldAlert,
-    CheckCircle2,
-    XCircle,
-    Building2,
     Package,
     Warehouse,
     ShoppingBag,
@@ -26,13 +17,11 @@ import {
     Shield,
     Laptop,
     CheckCircle,
-    AlertCircle,
     PlusCircle,
-    Activity,
     CreditCard,
-    FileText,
     Sparkles,
 } from 'lucide-react';
+import { useState } from 'react';
 import {
     BarChart,
     Bar,
@@ -46,19 +35,18 @@ import {
     Cell
 } from 'recharts';
 
+
 type RoleTab = 'admin' | 'gudang' | 'penjualan' | 'service';
 
 export default function Dashboard() {
     const {
-        auth,
         stats,
         stokPerLokasi = [],
         barangDiBawahMinimum = [],
-        pembelianBelumDiterima = [],
         transferDalamPengiriman = [],
         transferBerselisih = [],
         lokasiList = [],
-        gudangPusat,
+
         charts,
         penjualanTerbaru = [],
         produkTerlaris = [],
@@ -68,13 +56,22 @@ export default function Dashboard() {
         userRole = 'admin'
     } = usePage().props as any;
 
-    const user = auth.user as User;
+
 
     // Normalisasikan default tab sesuai peran pengguna
     const getInitialTab = (): RoleTab => {
-        if (userRole === 'service' || userRole === 'servise' || userRole === 'teknisi') return 'service';
-        if (userRole === 'penjualan' || userRole === 'kasir') return 'penjualan';
-        if (userRole === 'gudang') return 'gudang';
+        if (userRole === 'service' || userRole === 'servise' || userRole === 'teknisi') {
+            return 'service';
+        }
+
+        if (userRole === 'penjualan' || userRole === 'kasir') {
+            return 'penjualan';
+        }
+
+        if (userRole === 'gudang') {
+            return 'gudang';
+        }
+
         return 'admin';
     };
 
@@ -181,6 +178,7 @@ export default function Dashboard() {
                             const badge = roleBadges[tab];
                             const Icon = badge.icon;
                             const isActive = activeTab === tab;
+
                             return (
                                 <button
                                     key={tab}
@@ -1064,6 +1062,7 @@ export default function Dashboard() {
                                     servisTerbaru.map((srv: any) => {
                                         const isDone = srv.status_servis === 'Selesai' || srv.status_servis === 'Diambil';
                                         const isWait = srv.status_servis === 'Menunggu';
+
                                         return (
                                             <div key={srv.id_servis} className="p-4 hover:bg-slate-50/60 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                                 <div className="flex items-start gap-3 flex-1 min-w-0">

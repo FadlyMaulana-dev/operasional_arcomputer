@@ -35,37 +35,49 @@ export function NotifikasiOperasional() {
     const current = useRef<AbortController | null>(null);
 
     const refresh = useCallback(async () => {
-        if (document.hidden) return;
+        if (document.hidden) {
+            return;
+        }
+
         current.current?.abort();
         const controller = new AbortController();
         current.current = controller;
+
         try {
             const response = await fetch('/notifikasi?limit=' + limit, {
                 headers: { Accept: 'application/json' },
                 cache: 'no-store',
                 signal: controller.signal,
             });
-            if (!response.ok) throw new Error();
+
+            if (!response.ok) {
+                throw new Error();
+            }
+
             const data: Inbox = await response.json();
+
             if (!controller.signal.aborted) {
                 setInbox(data);
                 setError('');
             }
         } catch {
-            if (!controller.signal.aborted)
+            if (!controller.signal.aborted) {
                 setError('Notifikasi belum dapat dimuat. Coba lagi.');
+            }
         }
     }, [limit]);
 
     useEffect(() => {
-        void refresh();
+        const initial = window.setTimeout(refresh, 0);
         const timer = window.setInterval(refresh, 15000);
         const off = router.on('success', () => {
             void refresh();
         });
         document.addEventListener('visibilitychange', refresh);
+
         return () => {
             off();
+            window.clearTimeout(initial);
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', refresh);
             current.current?.abort();
@@ -73,8 +85,12 @@ export function NotifikasiOperasional() {
     }, [refresh]);
 
     async function mark(id: number, semua = false) {
-        if (saving) return;
+        if (saving) {
+            return;
+        }
+
         setSaving(true);
+
         try {
             const token = document.cookie
                 .split('; ')
@@ -89,7 +105,11 @@ export function NotifikasiOperasional() {
                 },
                 body: JSON.stringify({ id, semua }),
             });
-            if (!response.ok) throw new Error();
+
+            if (!response.ok) {
+                throw new Error();
+            }
+
             await refresh();
         } catch {
             setError('Status baca gagal disimpan. Muat ulang halaman.');
@@ -101,7 +121,9 @@ export function NotifikasiOperasional() {
     return (
         <DropdownMenu
             onOpenChange={(open) => {
-                if (open) void refresh();
+                if (open) {
+                    void refresh();
+                }
             }}
         >
             <DropdownMenuTrigger
@@ -158,7 +180,10 @@ export function NotifikasiOperasional() {
                             key={item.id}
                             onSelect={(event) => {
                                 event.preventDefault();
-                                if (!item.dibaca_at) void mark(item.id);
+
+                                if (!item.dibaca_at) {
+                                    void mark(item.id);
+                                }
                             }}
                             className={
                                 'block rounded-none px-4 py-3 text-slate-900 focus:bg-blue-100 focus:text-slate-900 ' +

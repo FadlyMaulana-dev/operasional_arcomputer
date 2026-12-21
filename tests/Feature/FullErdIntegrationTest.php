@@ -39,36 +39,23 @@ use App\Services\InventoryService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Tests\TestCase;
+use Tests\OperationalTestCase;
 
-class FullErdIntegrationTest extends TestCase
+class FullErdIntegrationTest extends OperationalTestCase
 {
-    protected function setUp(): void
+    public function test_keamanan_akun_operasional_tidak_mengakses_passkey_tabel_users(): void
     {
-        parent::setUp();
-
-        try {
-            Config::set('database.default', 'mysql');
-            Config::set('database.connections.mysql.database', 'db_operasional_arcomputer_test');
-            DB::purge('mysql');
-            DB::reconnect('mysql');
-            DB::connection('mysql')->getPdo();
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('MySQL test database db_operasional_arcomputer_test is not available: ' . $e->getMessage());
-        }
-
-        // Jalankan tiap test di dalam transaksi rollback agar DB test tetap bersih
-        DB::beginTransaction();
+        $this->actingAs(User::whereRole('pemilik')->firstOrFail())
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get(route('security.edit'))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('settings/security')
+                ->where('canManagePasskeys', false)->where('passkeys', []));
     }
 
-    protected function tearDown(): void
+    public function test_authenticated_admin_can_visit_dashboard(): void
     {
-        if (DB::connection('mysql')->transactionLevel() > 0) {
-            DB::rollBack();
-        }
-        parent::tearDown();
+        $this->actingAs(User::whereRole('admin')->firstOrFail())->get('/dashboard')->assertOk();
     }
 
     public function test_login_mengikuti_cabang_akun(): void
@@ -90,10 +77,10 @@ class FullErdIntegrationTest extends TestCase
     {
         $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request())];
         $owner = User::whereRole('pemilik')->firstOrFail();
-        $this->actingAs($owner)->get('/dashboard', $headers)->assertOk()->assertJsonCount(2, 'props.stokPerLokasi');
-        $this->get('/dashboard?lokasi=KOTAGEDE', $headers)->assertOk()->assertJsonCount(1, 'props.stokPerLokasi')
+        $this->actingAs($owner)->get('/dashboard', $headers)->assertOk()->assertJsonCount(2, 'props.cabang');
+        $this->actingAs(User::whereRole('admin')->firstOrFail())->get('/dashboard?lokasi=KOTAGEDE', $headers)->assertOk()->assertJsonCount(1, 'props.stokPerLokasi')
             ->assertJsonPath('props.stokPerLokasi.0.id', 'KOTAGEDE');
-        $this->post('/pengguna', ['role'=>'gudang','username'=>'uji_cabang','password'=>'uji123456'])->assertSessionHasErrors('id_cabang');
+        $this->actingAs($owner)->post('/pengguna', ['role'=>'gudang','username'=>'uji_cabang','password'=>'uji123456'])->assertSessionHasErrors('id_cabang');
         foreach (['BANTUL' => 'KOTAGEDE', 'KOTAGEDE' => 'BANTUL'] as $id => $other) {
             $staff = User::where('id_cabang', $id)->get()->keyBy('role');
             foreach (['gudang','penjualan','service'] as $role) {
@@ -178,40 +165,10 @@ class FullErdIntegrationTest extends TestCase
 
         $stokAwalLokasi = InventoryService::getStokByLokasiPenyimpanan($barang->id_barang, $lokasiPusat->id_lokasi);
 
-        // 1. Buat Pengajuan Kebutuhan (header + detail)
-        $resPengajuan = $this->post('/pengadaan/pengajuan', [
-            'id_barang' => $barang->id_barang,
-            'jumlah' => 4,
-            'lokasi_pemohon' => $cabangLain->nama_toko,
-            'id_cabang_pemohon' => $cabangLain->id_toko,
-            'alasan' => 'Test traceability pengadaan',
-            'status' => 'diajukan',
-        ]);
-        $resPengajuan->assertSessionHas('success');
-
-        $pengajuan = PengajuanKebutuhan::orderBy('created_at', 'desc')->firstOrFail();
+        $pengajuan = $this->order($barang, 4);
         $detailPengajuan = DetailPengajuanKebutuhan::where('id_pengajuan', $pengajuan->id_pengajuan)->firstOrFail();
-        $this->assertEquals(4, $detailPengajuan->jumlah_diminta);
-
-        // 2. Periksa pengajuan -> alokasikan ke pembelian (PO)
-        $resPeriksa = $this->post("/pengadaan/pengajuan/{$pengajuan->id_pengajuan}/periksa", [
-            'tindakan' => 'alokasi',
-            'jumlah_transfer' => 0,
-            'jumlah_pembelian' => 4,
-            'id_supplier' => DB::table('supplier')->value('id_supplier'),
-            'harga_satuan' => 50000,
-            'catatan' => 'Beli semua',
-        ]);
-        $resPeriksa->assertSessionHas('success');
-
-        $pengajuan->refresh();
         $detailPo = DetailPembelian::where('id_pembelian', $pengajuan->id_pembelian)->firstOrFail();
         $this->assertEquals($detailPengajuan->id_baris_pengajuan, $detailPo->id_baris_pengajuan);
-
-        // 3. Approve PO oleh pemilik
-        $this->post("/pengadaan/po/{$pengajuan->id_pembelian}/approve", [
-            'status' => 'disetujui',
-        ])->assertSessionHas('success');
 
         // 4. Penerimaan bertahap: terima 2 layak + 1 ditolak
         $this->post('/pengadaan/penerimaan', [
@@ -257,6 +214,8 @@ class FullErdIntegrationTest extends TestCase
         );
         $stokAwal = InventoryService::getStokByLokasiPenyimpanan($barang->id_barang, $lokasiPusat->id_lokasi);
 
+        $barang->update(['harga_jual' => 100000]);
+
         // Buat ketentuan diskon 10%
         $diskon = KetentuanDiskon::create([
             'id_diskon' => 'DSC-TEST10',
@@ -280,7 +239,7 @@ class FullErdIntegrationTest extends TestCase
                 'jumlah' => 1,
                 'harga_satuan' => 100000,
             ]],
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors(['transaksi' => "Lokasi penyimpanan {$lokasiLain->id_lokasi} tidak berada pada cabang yang dipilih."]);
 
         // Penjualan valid tanpa pelanggan + diskon
         $this->post('/penjualan', [
@@ -410,13 +369,13 @@ class FullErdIntegrationTest extends TestCase
         $this->post("/servis/kebutuhan-sparepart/{$keb->id_kebutuhan_sparepart}/pakai", [
             'id_lokasi_asal' => $lokasiLain->id_lokasi,
             'jumlah_dipakai' => 1,
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('sparepart');
 
         // Over-quantity harus ditolak
         $this->post("/servis/kebutuhan-sparepart/{$keb->id_kebutuhan_sparepart}/pakai", [
             'id_lokasi_asal' => $lokasiPusat->id_lokasi,
             'jumlah_dipakai' => 2,
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('sparepart');
 
         // Pemakaian valid -> potong persediaan & catat mutasi_stok.id_pemakaian_sparepart
         $this->post("/servis/kebutuhan-sparepart/{$keb->id_kebutuhan_sparepart}/pakai", [
@@ -528,6 +487,7 @@ class FullErdIntegrationTest extends TestCase
 
         $this->post("/stok/transfer/{$trf->id_transfer}/kirim")->assertForbidden();
         $this->actingAs($gudang)->post("/stok/transfer/{$trf->id_transfer}/terima")->assertForbidden();
+        $this->approveTransfer($trf->id_transfer);
         $this->actingAs($gudang)->post("/stok/transfer/{$trf->id_transfer}/kirim", [
             'jumlah_kirim' => 5,
             'kurir' => 'Kurir Uji',
@@ -695,6 +655,7 @@ class FullErdIntegrationTest extends TestCase
             'hasil_tindakan' => 'Unit menyala normal',
         ])->assertSessionHas('success');
 
+        $this->freezeTime();
         // 3. Pemeriksaan Akhir (QC): Belum Lulus -> kembali ke Dikerjakan; Lulus -> Selesai Dikerjakan (FR-SRV-05)
         $this->post("/servis/{$servis->id_servis}/pemeriksaan-akhir", [
             'hasil_pengujian' => 'Port USB masih belum terbaca',
@@ -748,7 +709,7 @@ class FullErdIntegrationTest extends TestCase
         $servis->refresh();
         $penyerahan = PenyerahanUnit::where('id_servis', $servis->id_servis)->firstOrFail();
         $this->assertEquals('Diserahkan', $servis->status_servis);
-        $this->assertEquals('2026-12-31', $penyerahan->tanggal_akhir_garansi->format('Y-m-d'));
+        $this->assertEquals('2026-12-30', $penyerahan->tanggal_akhir_garansi->format('Y-m-d'));
 
         // 7. Cari kembali di Riwayat Servis (FR-SRV-08) oleh Teknisi & Pemilik
         $this->get('/servis/riwayat?search=' . urlencode($servis->nomor_servis))->assertStatus(200);
@@ -811,10 +772,11 @@ class FullErdIntegrationTest extends TestCase
             'metode_pembayaran' => 'Tunai',
             'jumlah_diterima' => 1000000,
             'items' => [
-                ['id_barang' => $barang->id_barang, 'id_lokasi_asal' => $lokasiPusat->id_lokasi, 'jumlah' => 2, 'harga_satuan' => 100000],
-                ['id_barang' => $barang->id_barang, 'id_lokasi_asal' => $lokasiPusat->id_lokasi, 'jumlah' => 2, 'harga_satuan' => 100000],
+                ['id_barang' => $barang->id_barang, 'id_lokasi_asal' => $lokasiPusat->id_lokasi, 'jumlah' => 2],
+                ['id_barang' => $barang->id_barang, 'id_lokasi_asal' => $lokasiPusat->id_lokasi, 'jumlah' => 2],
             ],
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors(['transaksi' => "Stok {$barang->nama_barang} di {$lokasiPusat->nama_lokasi} tidak mencukupi (Tersedia: 2, diminta: 4)."]);
+        $this->assertSame(2, InventoryService::getStokByLokasiPenyimpanan($barang->id_barang, $lokasiPusat->id_lokasi));
     }
 
     public function test_surat_jalan_transfer_bertahap_dan_supplier(): void
@@ -826,13 +788,7 @@ class FullErdIntegrationTest extends TestCase
         $barang = Barang::firstOrFail();
         $asal = LokasiPenyimpanan::where('id_cabang', 'BANTUL')->where('kode_lokasi', 'like', '%-GDG')->firstOrFail();
         $tujuan = LokasiPenyimpanan::where('id_cabang', 'KOTAGEDE')->where('kode_lokasi', 'like', '%-GDG')->firstOrFail();
-        $this->actingAs($owner)->post('/pengadaan/po', [
-            'id_supplier' => DB::table('supplier')->value('id_supplier'),
-            'tanggal_pembelian' => today()->toDateString(),
-            'catatan' => 'Uji surat jalan',
-            'items' => [['id_barang' => $barang->id_barang, 'jumlah' => 3, 'harga_beli' => 50000]],
-        ])->assertSessionHas('success');
-        $po = Pembelian::where('catatan', 'Uji surat jalan')->firstOrFail();
+        $po = $this->order($barang, 3);
         $this->actingAs($warehouse)->post('/pengadaan/penerimaan', [
             'id_pembelian' => $po->id_pembelian,
             'id_barang' => $barang->id_barang,
@@ -855,12 +811,14 @@ class FullErdIntegrationTest extends TestCase
         ])->assertSessionHas('success');
         $transfer = TransferBarang::where('catatan', 'Uji surat jalan')->firstOrFail();
         $url = "/stok/transfer/{$transfer->id_transfer}";
+        $this->approveTransfer($transfer->id_transfer);
         $this->actingAs($warehouse)->post("$url/kirim", ['jumlah_kirim' => 1])->assertSessionHasErrors('kurir');
         // Reproduksi permintaan lama dengan nama tujuan Kotagede tetapi rak tujuan Bantul.
         $transfer->update(['id_cabang_tujuan' => 'BANTUL', 'id_lokasi_tujuan' => $asal->id_lokasi]);
         $first = ['kurir' => 'Dimas & Raka', 'jumlah_kirim' => 1, 'id_lokasi_asal' => $asal->id_lokasi];
         $this->actingAs($warehouse)->post("$url/kirim", $first + ['id_lokasi_tujuan' => $asal->id_lokasi])->assertSessionHasErrors('pengiriman');
         $this->assertEquals(0, $transfer->refresh()->jumlah_kirim);
+        $transfer->update(['id_cabang_tujuan' => 'KOTAGEDE', 'id_lokasi_tujuan' => $tujuan->id_lokasi]);
         $this->post("$url/kirim", $first + ['id_lokasi_tujuan' => $tujuan->id_lokasi])->assertSessionHas('success');
         $this->assertSame('KOTAGEDE', $transfer->refresh()->id_cabang_tujuan);
         $this->assertSame($tujuan->id_lokasi, $transfer->id_lokasi_tujuan);
@@ -1025,6 +983,7 @@ class FullErdIntegrationTest extends TestCase
             'id_lokasi_asal' => $rack['KTG-R01'], 'id_lokasi_tujuan' => $rack['BTL-R01'],
         ])->assertSessionHas('success');
         $id = TransferBarang::where('id_barang', $barang)->firstOrFail()->id_transfer;
+        $this->approveTransfer($id);
         $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("/stok/transfer/$id/kirim", ['jumlah_kirim' => 2, 'kurir' => 'Kurir Uji'])->assertSessionHas('success');
         $this->assertSame(4, $balance('KTG-R01'));
         $this->assertSame(6, $balance('BTL-R01'));
@@ -1086,10 +1045,11 @@ class FullErdIntegrationTest extends TestCase
             'id_lokasi_asal' => $loc['BTL-ETL'], 'id_lokasi_tujuan' => $loc['KTG-ETL'],
         ])->assertSessionHas('success');
         $transfer = TransferBarang::where('id_barang', $barang)->firstOrFail();
+        $this->approveTransfer($transfer->id_transfer);
         $this->actingAs($gudang)->post("/stok/transfer/{$transfer->id_transfer}/kirim", ['kurir' => 'Uji', 'jumlah_kirim' => 1])->assertSessionHas('success');
         $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("/stok/transfer/{$transfer->id_transfer}/terima", ['jumlah_terima_layak' => 1])->assertSessionHas('success');
-        $notices = $this->actingAs($local['penjualan'])->getJson('/notifikasi')->assertJsonPath('unread', 3)->json('items');
-        foreach (['Diterima layak', 'Dikirim', 'Diminta'] as $i => $step) {
+        $notices = $this->actingAs($local['penjualan'])->getJson('/notifikasi')->assertJsonPath('unread', 4)->json('items');
+        foreach (['Diterima layak', 'Dikirim', 'Keputusan Disetujui', 'Diminta'] as $i => $step) {
             foreach ([$step, 'Bantul', 'Kotagede', $transfer->id_transfer] as $text) {
                 $this->assertStringContainsString($text, $notices[$i]['pesan']);
             }

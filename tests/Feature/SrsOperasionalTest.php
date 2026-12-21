@@ -95,8 +95,8 @@ class SrsOperasionalTest extends TestCase
         $this->post('/servis/tagihan/I/bayar', ['jumlah_diterima'=>800000,'metode_pembayaran'=>'Tunai'])
             ->assertSessionHas('error', 'Tunggu nota dikirim ulang oleh teknisi.');
         $this->actingAs(new User(['id_pengguna'=>'U', 'id_cabang'=>'K', 'role'=>'service']));
-        DB::statement('CREATE TABLE pemeriksaan_akhir_servis (id_servis TEXT, waktu_pemeriksaan TEXT, status_kelulusan TEXT)');
-        DB::statement("INSERT INTO pemeriksaan_akhir_servis VALUES ('S','2026-12-15','lulus')");
+        DB::statement('CREATE TABLE pemeriksaan_akhir_servis (id_pemeriksaan_akhir TEXT, id_servis TEXT, waktu_pemeriksaan TEXT, status_kelulusan TEXT)');
+        DB::statement("INSERT INTO pemeriksaan_akhir_servis VALUES ('QC-01','S','2026-12-15','tidak_lulus'), ('QC-02','S','2026-12-15','lulus')");
         DB::statement('CREATE TABLE estimasi_servis (id_servis TEXT, id_estimasi TEXT, status_estimasi TEXT, nomor_versi INTEGER, total_estimasi INTEGER)');
         DB::statement("INSERT INTO estimasi_servis VALUES ('S','E','disetujui',1,800000)");
         foreach (['biaya_jasa','biaya_sparepart'] as $field) {

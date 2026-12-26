@@ -23,7 +23,7 @@ class AksesCabang
                 'stok.index', 'stok.antarcabang', 'stok.minimum', 'stok.distribusi', 'stok.opname.simpan',
                 'stok.transfer.request', 'stok.transfer.kirim', 'stok.transfer.terima',
                 'pengadaan.index', 'pengadaan.pengajuan.store', 'pengadaan.pengajuan.revisi',
-                'pengadaan.riwayat', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pengadaan.penerimaan.store',
+                'pengadaan.riwayat', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pengadaan.po.bukti', 'pengadaan.penerimaan.store',
                 'pembelian.index', 'pembelian.store', 'surat-jalan.supplier', 'surat-jalan.unduh',
                 'surat-jalan.sampah', 'surat-jalan.pulihkan'
             ), 403);
@@ -40,7 +40,7 @@ class AksesCabang
         $allowed = match ($user->role) {
             'gudang' => ['barang.*', 'kategori.*', 'supplier.*', 'lokasi.index', 'lokasi.penyimpanan.*',
                 'stok.distribusi', 'stok.transfer.request', 'stok.transfer.kirim', 'stok.transfer.terima',
-                'stok.opname.simpan', 'mutasistok.*', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pembelian.store', 'pengadaan.penerimaan.store',
+                'stok.opname.simpan', 'mutasistok.*', 'pengadaan.po.store', 'pengadaan.po.terbit', 'pengadaan.po.bukti', 'pembelian.store', 'pengadaan.penerimaan.store',
                 'surat-jalan.supplier', 'surat-jalan.unduh', 'surat-jalan.sampah', 'surat-jalan.pulihkan',
             ],
             'penjualan' => ['penjualan.*', 'pelanggan.*', 'servis.nota', 'servis.verifikasi.store', 'servis.tagihan.store', 'servis.tagihan.bayar'],

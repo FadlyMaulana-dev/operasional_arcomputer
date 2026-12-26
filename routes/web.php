@@ -93,6 +93,7 @@ Route::middleware(['auth', \App\Http\Middleware\AksesCabang::class, \App\Http\Mi
     Route::post('pengadaan/pengajuan/{pengajuan}/periksa', [PengadaanController::class, 'periksaPengajuan'])->name('pengadaan.pengajuan.periksa');
     Route::post('pengadaan/pengajuan/{pengajuan}/revisi', [PengadaanController::class, 'revisiPengajuan'])->name('pengadaan.pengajuan.revisi');
     Route::get('pengadaan/riwayat', [PengadaanController::class, 'riwayat'])->name('pengadaan.riwayat');
+    Route::get('pengadaan/po/{po}/bukti', [PengadaanController::class, 'buktiPesanan'])->name('pengadaan.po.bukti');
     Route::post('pengadaan/po/{po}/terbit', [PengadaanController::class, 'terbit'])->name('pengadaan.po.terbit');
     Route::post('pengadaan/po', [PengadaanController::class, 'buatPo'])->name('pengadaan.po.store');
     Route::post('pembelian', [PengadaanController::class, 'buatPo'])->name('pembelian.store');

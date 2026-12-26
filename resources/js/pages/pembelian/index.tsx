@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     ClipboardList,
     FileCheck2,
@@ -72,7 +72,11 @@ interface PoItem {
     id_pengguna?: string;
     diajukan_oleh?: string;
     total_pembelian: number;
-    status: string; // 'menunggu_persetujuan', 'disetujui', 'ditolak', 'diterima_sebagian', 'diterima'
+    status: string;
+    status_pesanan: string | null;
+    ada_foto_bukti: boolean;
+    bisa_pesan: boolean;
+    bisa_terima: boolean;
     catatan?: string;
     items?: DetailPoItem[];
     semua_diterima?: boolean;
@@ -124,7 +128,12 @@ interface LokasiPenyimpananOption {
     nama_cabang: string;
 }
 
+type PilihanPo = Pick<PengajuanItem, 'id_pengajuan' | 'id_cabang_pemohon' | 'id_barang' | 'nama_barang' | 'jumlah_pembelian' | 'harga_beli'> & {
+    id_baris_pengajuan: string;
+};
+
 interface Props {
+    pilihanPo: PilihanPo[];
     daftarPengajuan: PengajuanItem[];
     daftarPo: PoItem[];
     riwayatPenerimaan: PenerimaanItem[];
@@ -144,6 +153,7 @@ interface Props {
 }
 
 export default function PengadaanIndex({
+    pilihanPo = [],
     daftarPengajuan = [],
     daftarPo = [],
     riwayatPenerimaan = [],
@@ -160,6 +170,11 @@ export default function PengadaanIndex({
     const inArray = (value: string, values: string[]) => values.includes(value);
     const canBuy = ['pemilik', 'admin', 'gudang'].includes(userRole);
     const [currentTab, setCurrentTab] = useState<string>(canBuy ? filters.tab || 'pengajuan' : 'pengajuan');
+    const [cabangPemohon, setCabangPemohon] = useState('');
+    const pengajuanTampil = userRole === 'pemilik' && cabangPemohon
+        ? daftarPengajuan.filter(p => p.id_cabang_pemohon === cabangPemohon)
+        : daftarPengajuan;
+    const jumlahDiajukan = pengajuanTampil.filter(p => p.status === 'diajukan').length;
     const [search, setSearch] = useState<string>(filters.search || '');
 
     // State Modal Buat Pengajuan
@@ -174,10 +189,15 @@ export default function PengadaanIndex({
 
     const me = usePage().props.auth.user;
     const [revision, setRevision] = useState('');
+    const [tambahan, setTambahan] = useState<{id_barang: string; jumlah: number; query: string}[]>([]);
     const [barangQuery, setBarangQuery] = useState('');
     const [order, setOrder] = useState<PengajuanItem | null>(null);
     const [placement, setPlacement] = useState<Record<string,number>>({});
-    const [poForm, setPoForm] = useState({ id_supplier: '', harga: 0, catatan: '' });
+    const [poForm, setPoForm] = useState({ id_supplier: '', catatan: '' });
+    const [poLines, setPoLines] = useState<PilihanPo[]>([]);
+    const available = pilihanPo.filter(p => p.id_cabang_pemohon === order?.id_cabang_pemohon
+        && !poLines.some(line => line.id_barang === p.id_barang));
+    const totalPo = poLines.reduce((sum, p) => sum + p.jumlah_pembelian * p.harga_beli, 0);
 
     // State Modal Pemeriksaan Gudang Pusat
     const [periksaItem, setPeriksaItem] = useState<PengajuanItem | null>(null);
@@ -214,6 +234,16 @@ export default function PengadaanIndex({
     // State Modal View PO
     const [viewPo, setViewPo] = useState<PoItem | null>(null);
 
+    const [ordering, setOrdering] = useState(false);
+    const today = new Date().toLocaleDateString('sv-SE');
+    const confirmation = useForm({ tanggal_pesan: today, estimasi: '', referensi: '', foto_bukti: null as File | null });
+    const openPo = (po: PoItem, pesan = false) => {
+        confirmation.reset();
+        confirmation.clearErrors();
+        setOrdering(pesan);
+        setViewPo(po);
+    };
+
     const handleTabChange = (tabName: string) => {
         setCurrentTab(tabName);
         router.get('/pengadaan', { tab: tabName, search }, { preserveState: true, preserveScroll: true });
@@ -226,7 +256,12 @@ export default function PengadaanIndex({
 
     const handleSimpanPengajuan = (e: React.FormEvent) => {
         e.preventDefault();
-        router.post(revision ? `/pengadaan/pengajuan/${revision}/revisi` : '/pengadaan/pengajuan', pengajuanForm, {
+        router.post(revision ? `/pengadaan/pengajuan/${revision}/revisi` : '/pengadaan/pengajuan', revision ? pengajuanForm : {
+            lokasi_pemohon: pengajuanForm.lokasi_pemohon,
+            status: pengajuanForm.status,
+            alasan: pengajuanForm.alasan,
+            items: [pengajuanForm, ...tambahan].map(({ id_barang, jumlah }) => ({ id_barang, jumlah })),
+        }, {
             onError: errors => alert(Object.values(errors).join('\n')),
             onSuccess: () => {
                 setIsAddPengajuanOpen(false);
@@ -310,12 +345,15 @@ export default function PengadaanIndex({
         router.post('/pengadaan/po', {
             id_supplier: poForm.id_supplier, id_cabang_penerima: order.id_cabang_pemohon,
             tanggal_pembelian: new Date().toLocaleDateString('sv-SE'), catatan: poForm.catatan,
-            items: [{id_barang: order.id_barang, id_baris_pengajuan: order.details[0].id_baris_pengajuan,
-                jumlah: order.jumlah_pembelian, harga_beli: poForm.harga}],
+            items: poLines.map(p => ({
+                id_barang: p.id_barang, id_baris_pengajuan: p.id_baris_pengajuan,
+                jumlah: p.jumlah_pembelian, harga_beli: p.harga_beli,
+            })),
         }, {
             onError: errors => alert(Object.values(errors).join('\n')),
             onSuccess: () => {
-                setOrder(null); setCurrentTab('po');
+                setOrder(null); setCurrentTab('po'); setSearch('');
+                router.get('/pengadaan', { tab: 'po' });
             }
         });
     };
@@ -422,7 +460,11 @@ export default function PengadaanIndex({
         }
     };
 
-    const getPoStatusBadge = (status: string) => {
+    const getPoStatusBadge = (po: PoItem) => {
+        const status = po.status;
+        if (status === 'disetujui' && po.status_pesanan === 'dipesan') {
+            return { label: 'Sudah Dipesan', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+        }
         switch (status) {
             case 'draf':
                 return { label: 'Draf', color: 'bg-slate-100 text-slate-700 border-slate-200' };
@@ -467,7 +509,7 @@ export default function PengadaanIndex({
                     <div hidden={canReview}>
                         <button
                                 onClick={() => {
-                                    setBarangQuery(''); setRevision(''); setPengajuanForm({id_barang: barangs[0]?.id_barang || '', jumlah:1, lokasi_pemohon:lokasiList[0]?.nama_toko || '', alasan:'', status:'diajukan'}); setIsAddPengajuanOpen(true);
+                                    setTambahan([]); setBarangQuery(''); setRevision(''); setPengajuanForm({id_barang: barangs[0]?.id_barang || '', jumlah:1, lokasi_pemohon:lokasiList[0]?.nama_toko || '', alasan:'', status:'diajukan'}); setIsAddPengajuanOpen(true);
                                 }}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-bold text-xs shadow-xs transition"
                         >
@@ -477,7 +519,7 @@ export default function PengadaanIndex({
                 </div>
 
                 {/* Tabs */}
-                <div className="flex items-center border-b border-slate-200 gap-1 overflow-x-auto bg-white px-3 rounded-xl shadow-xs">
+                <div className="purchase-tabs flex items-center border-b border-slate-200 gap-1 overflow-x-auto bg-white px-3 rounded-xl shadow-xs">
                     <button
                         onClick={() => handleTabChange('pengajuan')}
                         className={`px-4 py-3 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
@@ -486,10 +528,10 @@ export default function PengadaanIndex({
                                 : 'border-transparent text-slate-500 hover:text-slate-800'
                         }`}
                     >
-                        <ClipboardList className="w-4 h-4" /> Pengajuan Kebutuhan
-                        {daftarPengajuan.filter(p => p.status === 'diajukan').length > 0 && (
+                        <ClipboardList className="w-4 h-4" /><span className="md:hidden">Pengajuan</span><span className="hidden md:inline">Pengajuan Kebutuhan</span>
+                        {jumlahDiajukan > 0 && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800">
-                                {daftarPengajuan.filter(p => p.status === 'diajukan').length}
+                                {jumlahDiajukan}
                             </span>
                         )}
                     </button>
@@ -502,7 +544,7 @@ export default function PengadaanIndex({
                                 : 'border-transparent text-slate-500 hover:text-slate-800'
                         }`}
                     >
-                        <FileCheck2 className="w-4 h-4 text-amber-600" /> Menunggu Persetujuan
+                        <FileCheck2 className="w-4 h-4 text-amber-600" /><span className="md:hidden">Persetujuan</span><span className="hidden md:inline">Menunggu Persetujuan</span>
                         {daftarPo.filter(p => p.status === 'menunggu_persetujuan').length > 0 && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
                                 {daftarPo.filter(p => p.status === 'menunggu_persetujuan').length}
@@ -518,7 +560,7 @@ export default function PengadaanIndex({
                                 : 'border-transparent text-slate-500 hover:text-slate-800'
                         }`}
                     >
-                        <Layers className="w-4 h-4" /> Pesanan Pembelian / PO
+                        <Layers className="w-4 h-4" /><span className="md:hidden">Pesanan</span><span className="hidden md:inline">Pesanan Pembelian / PO</span>
                     </button>}
 
                     {canBuy && !canReview && <button
@@ -529,7 +571,7 @@ export default function PengadaanIndex({
                                 : 'border-transparent text-slate-500 hover:text-slate-800'
                         }`}
                     >
-                        <PackageCheck className="w-4 h-4 text-emerald-600" /> Penerimaan Barang
+                        <PackageCheck className="w-4 h-4 text-emerald-600" /><span className="md:hidden">Penerimaan</span><span className="hidden md:inline">Penerimaan Barang</span>
                     </button>}
                 </div>
 
@@ -560,7 +602,7 @@ export default function PengadaanIndex({
                             </div>
                         </div>
                         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-                            <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50/50 p-4">
                                 <form onSubmit={handleSearch} className="relative w-full md:w-80">
                                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                     <input
@@ -571,13 +613,28 @@ export default function PengadaanIndex({
                                         className="pl-9 pr-4 py-2 w-full border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
                                 </form>
-                                <div className="text-xs text-slate-500">
+                                {userRole === 'pemilik' && (
+                                    <label className="flex w-full items-center gap-2 text-xs font-semibold text-slate-600 md:w-auto">
+                                        <span className="shrink-0">Cabang pemohon</span>
+                                        <select
+                                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500"
+                                            value={cabangPemohon}
+                                            onChange={event => setCabangPemohon(event.target.value)}
+                                        >
+                                            <option value="">Semua cabang</option>
+                                            {lokasiList.map(toko => (
+                                                <option key={toko.id_toko} value={toko.id_toko}>{toko.nama_toko}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+                                <div className="text-xs text-slate-500 md:ml-auto">
                                     Gudang Pusat Acuan: <strong className="text-slate-800">{gudangPusat?.nama_toko || 'Cabang Utama'}</strong>
                                 </div>
                             </div>
 
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
+                                <table className="mobile-cards w-full text-xs text-left">
                                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                                         <tr>
                                             <th className="px-5 py-3.5">ID & Tanggal</th>
@@ -587,31 +644,31 @@ export default function PengadaanIndex({
                                             <th className="px-5 py-3.5 text-center">Stok Gudang Pusat</th>
                                             <th className="px-5 py-3.5 text-center">Pemenuhan</th>
                                             <th className="px-5 py-3.5">Status Pengajuan</th>
-                                            <th className="px-5 py-3.5 text-right">Aksi</th>
+                                            <th className="sticky right-0 z-10 px-3 py-3 text-right shadow-[-4px_0_8px_-6px_#64748b] bg-slate-50">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {daftarPengajuan.map((p) => {
+                                        {pengajuanTampil.map((p) => {
                                             const badge = getPengajuanStatusBadge(p.status);
 
                                             return (
                                                 <tr key={p.id_pengajuan} className="hover:bg-slate-50/60 transition">
-                                                    <td className="px-5 py-3.5 font-mono font-bold text-blue-700">
+                                                    <td data-label="ID & Tanggal" className="px-5 py-3.5 font-mono font-bold text-blue-700">
                                                         {p.id_pengajuan}
                                                         <div className="text-[10px] text-slate-400 font-normal">{p.tanggal_pengajuan}</div>
                                                     </td>
-                                                    <td className="px-5 py-3.5">
+                                                    <td data-label="Barang & Alasan" className="px-5 py-3.5">
                                                         <div className="font-bold text-slate-900">{p.nama_barang}</div>
                                                         <div className="text-[11px] text-slate-500">Alasan: {p.alasan || '-'}</div>
                                                 <div className="text-xs text-slate-500">{p.nama_pemohon} · {p.details[0]?.status_keputusan}</div>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-center font-extrabold text-slate-900">
+                                                    <td data-label="Kebutuhan" className="px-5 py-3.5 text-center font-extrabold text-slate-900">
                                                         {p.jumlah} {p.satuan || 'Pcs'}
                                                     </td>
-                                                    <td className="px-5 py-3.5 font-semibold text-slate-700">
+                                                    <td data-label="Lokasi Pemohon" className="px-5 py-3.5 font-semibold text-slate-700">
                                                         {p.lokasi_pemohon}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-center">
+                                                    <td data-label="Stok Gudang Pusat" className="px-5 py-3.5 text-center">
                                                         <span className={`inline-flex px-2.5 py-0.5 rounded-full font-bold text-[11px] border ${
                                                             p.stok_pusat_tersedia >= p.jumlah
                                                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -620,7 +677,7 @@ export default function PengadaanIndex({
                                                             {p.stok_pusat_tersedia} {p.satuan || 'Pcs'}
                                                         </span>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-center">
+                                                    <td data-label="Pemenuhan" className="px-5 py-3.5 text-center">
                                                         {p.jumlah_transfer > 0 || p.jumlah_pembelian > 0 ? (
                                                             <div className="flex flex-col gap-0.5 text-[10px]">
                                                                 {p.jumlah_transfer > 0 && (
@@ -634,7 +691,7 @@ export default function PengadaanIndex({
                                                             <span className="text-slate-400">-</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-5 py-3.5">
+                                                    <td data-label="Status Pengajuan" className="px-5 py-3.5">
                                                         <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${badge.color}`}>
                                                             {badge.label}
                                                         </span>
@@ -642,7 +699,7 @@ export default function PengadaanIndex({
                                                             <div className="text-[10px] text-slate-500 mt-1 max-w-xs">{p.hasil_pemeriksaan}</div>
                                                         )}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right">
+                                                    <td data-label="Aksi" className="sticky right-0 z-10 px-3 py-3 text-right shadow-[-4px_0_8px_-6px_#64748b] bg-white [&_button]:whitespace-nowrap [&_button]:min-h-8">
                                             {['revisi','draf'].includes(p.status) && p.id_pengaju === me.id_pengguna && <button className="text-blue-700" onClick={() => {
                                                 setRevision(p.id_pengajuan);
                                                 setPengajuanForm({id_barang:p.id_barang, lokasi_pemohon:p.lokasi_pemohon, jumlah:p.jumlah, alasan:p.alasan ?? '', status:'diajukan'});
@@ -650,7 +707,9 @@ export default function PengadaanIndex({
                                             }}>Edit & kirim</button>}
                                             {canBuy && p.status === 'dalam pemenuhan' && p.jumlah_pembelian > 0 && !p.id_pembelian && p.details.length > 0 &&
                                                 <button className="rounded-lg bg-blue-600 px-3 py-2 text-white" onClick={() => {
-                                                    setOrder(p); setPoForm({ id_supplier: suppliers[0]?.id_supplier ?? '', harga:Number(p.harga_beli), catatan:'' });
+                                                    setOrder(p);
+                                                    setPoLines([{ ...p, id_baris_pengajuan: p.details[0].id_baris_pengajuan, harga_beli: Number(p.harga_beli) }]);
+                                                    setPoForm({ id_supplier: suppliers[0]?.id_supplier ?? '', catatan:'' });
                                                 }}>Buat PO</button>}
                                                         {inArray(p.status, ['diajukan', 'diperiksa']) && (
                                                             canReview ? (
@@ -670,7 +729,7 @@ export default function PengadaanIndex({
                                                 </tr>
                                             );
                                         })}
-                                        {daftarPengajuan.length === 0 && (
+                                        {pengajuanTampil.length === 0 && (
                                             <tr>
                                                 <td colSpan={8} className="px-6 py-12 text-center text-slate-400">
                                                     Tidak ada data pengajuan kebutuhan yang ditemukan.
@@ -702,7 +761,7 @@ export default function PengadaanIndex({
                             </div>
 
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
+                                <table className="mobile-cards w-full text-xs text-left">
                                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                                         <tr>
                                             <th className="px-5 py-3.5">ID PO</th>
@@ -717,18 +776,18 @@ export default function PengadaanIndex({
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {daftarPo.filter(p => p.status === 'menunggu_persetujuan').map((po) => {
-                                            const badge = getPoStatusBadge(po.status);
+                                            const badge = getPoStatusBadge(po);
 
                                             return (
                                                 <tr key={po.id_pembelian} className="hover:bg-slate-50/60 transition">
-                                                    <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
+                                                    <td data-label="ID PO" className="px-5 py-3.5 font-mono font-bold text-indigo-700">
                                                         {po.id_pembelian}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-slate-600">{po.tanggal_pembelian}</td>
-                                                    <td className="px-5 py-3.5 font-semibold text-slate-900">
+                                                    <td data-label="Tanggal" className="px-5 py-3.5 text-slate-600">{po.tanggal_pembelian}</td>
+                                                    <td data-label="Supplier" className="px-5 py-3.5 font-semibold text-slate-900">
                                                         {po.nama_supplier || 'Supplier'}
                                                     </td>
-                                                    <td className="px-5 py-3.5">
+                                                    <td data-label="Item Barang" className="px-5 py-3.5">
                                                         <div className="flex flex-wrap gap-1">
                                                             {po.items?.map((it, idx) => (
                                                                 <span key={idx} className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px]">
@@ -737,16 +796,16 @@ export default function PengadaanIndex({
                                                             ))}
                                                         </div>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right font-black text-slate-900">
+                                                    <td data-label="Total Anggaran" className="px-5 py-3.5 text-right font-black text-slate-900">
                                                         Rp {Number(po.total_pembelian).toLocaleString('id-ID')}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-slate-600">{po.diajukan_oleh || 'Staf Gudang'}</td>
-                                                    <td className="px-5 py-3.5 text-center">
+                                                    <td data-label="Diajukan Oleh" className="px-5 py-3.5 text-slate-600">{po.diajukan_oleh || 'Staf Gudang'}</td>
+                                                    <td data-label="Status Keputusan" className="px-5 py-3.5 text-center">
                                                         <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${badge.color}`}>
                                                             {badge.label}
                                                         </span>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right">
+                                                    <td data-label="Aksi" className="px-5 py-3.5 text-right">
                                                         {po.status === 'menunggu_persetujuan' && (
                                                             userRole === 'pemilik' ? (
                                                                 <button
@@ -798,76 +857,79 @@ export default function PengadaanIndex({
                                     />
                                 </form>
                                 <div className="text-xs text-slate-500">
-                            Konfirmasi pemesanan ke supplier sebelum mencatat penerimaan barang.
+                            Untuk membuat PO, buka Pengajuan Kebutuhan lalu pilih Buat PO pada pengajuan yang disetujui.
                                 </div>
                             </div>
 
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
+                                <table className="mobile-cards w-full text-xs text-left">
                                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                                         <tr>
                                             <th className="px-5 py-3.5">ID PO</th>
                                             <th className="px-5 py-3.5">Tanggal</th>
                                             <th className="px-5 py-3.5">Supplier</th>
-                                            <th className="px-5 py-3.5">Status Persetujuan</th>
+                                            <th className="px-5 py-3.5">Status PO</th>
                                             <th className="px-5 py-3.5 text-right">Total Biaya</th>
                                             <th className="px-5 py-3.5 text-center">Status Penerimaan</th>
-                                            <th className="px-5 py-3.5 text-right">Aksi</th>
+                                            <th className="sticky right-0 z-10 px-3 py-3 text-right shadow-[-4px_0_8px_-6px_#64748b] bg-slate-50">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {daftarPo.map((po) => {
-                                            const badge = getPoStatusBadge(po.status);
-                                            const canReceive = inArray(po.status, ['disetujui', 'diterima_sebagian']) && !po.semua_diterima;
+                                            const badge = getPoStatusBadge(po);
+                                            const canReceive = po.bisa_terima && !po.semua_diterima;
 
                                             return (
                                                 <tr key={po.id_pembelian} className="hover:bg-slate-50/60 transition">
-                                                    <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
+                                                    <td data-label="ID PO" className="px-5 py-3.5 font-mono font-bold text-indigo-700">
                                                         {po.id_pembelian}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-slate-600">{po.tanggal_pembelian}</td>
-                                                    <td className="px-5 py-3.5 font-semibold text-slate-900">
+                                                    <td data-label="Tanggal" className="px-5 py-3.5 text-slate-600">{po.tanggal_pembelian}</td>
+                                                    <td data-label="Supplier" className="px-5 py-3.5 font-semibold text-slate-900">
                                                         {po.nama_supplier}
                                                     </td>
-                                                    <td className="px-5 py-3.5">
+                                                    <td data-label="Status PO" className="px-5 py-3.5">
                                                         <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${badge.color}`}>
                                                             {badge.label}
                                                         </span>
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right font-black text-slate-900">
+                                                    <td data-label="Total Biaya" className="px-5 py-3.5 text-right font-black text-slate-900">
                                                         Rp {Number(po.total_pembelian).toLocaleString('id-ID')}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-center">
+                                                    <td data-label="Status Penerimaan" className="px-5 py-3.5 text-center">
                                                         {po.semua_diterima ? (
                                                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                                                 <CheckCircle2 className="w-3.5 h-3.5" /> Selesai Diterima
                                                             </span>
                                                         ) : (
                                                             <span className="text-[11px] text-slate-500">
-                                                                Belum Lengkap
+                                                                {po.bisa_pesan ? 'Belum dipesan' : canReceive ? (po.status === 'diterima_sebagian' ? 'Belum lengkap' : 'Menunggu barang') : '-'}
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="px-5 py-3.5 text-right space-x-2">
+                                                    <td data-label="Aksi" className="sticky right-0 z-10 px-3 py-3 text-right shadow-[-4px_0_8px_-6px_#64748b] bg-white [&_button]:whitespace-nowrap [&_button]:min-h-8">
+                                                        <div className="flex flex-col items-end gap-2">
                                                         <button
-                                                            onClick={() => setViewPo(po)}
+                                                            onClick={() => openPo(po)}
                                                             className="px-2.5 py-1 text-slate-600 hover:text-slate-900 bg-slate-100 rounded-lg font-bold"
                                                         >
                                                             Rincian
                                                         </button>
-                                            {po.status === 'draf' && <button className="rounded-lg bg-indigo-600 p-2 text-white" onClick={() => {
-                                                if (confirm('Sudah memesan ke supplier?')) {
-                                                    router.post(`/pengadaan/po/${po.id_pembelian}/terbit`, {}, { onError: errors => alert(Object.values(errors)[0]) });
-                                                }
-                                            }}>Konfirmasi dipesan</button>}
+                                                        {po.bisa_pesan && (
+                                                            <button onClick={() => openPo(po, true)}
+                                                                className="rounded-lg bg-indigo-600 px-3 py-1 font-bold text-white hover:bg-indigo-700">
+                                                                Pesan ke Supplier
+                                                            </button>
+                                                        )}
                                                         {canReceive && (
                                                             <button
                                                                 onClick={() => openPenerimaanModal(po)}
                                                                 className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-xs transition"
                                                             >
-                                                                + Terima Barang
+                                                                {po.status === 'diterima_sebagian' ? 'Terima Sisa Barang' : 'Terima Barang'}
                                                             </button>
                                                         )}
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );
@@ -899,7 +961,7 @@ export default function PengadaanIndex({
                             </div>
 
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left">
+                                <table className="mobile-cards w-full text-xs text-left">
                                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                                         <tr>
                                             <th className="px-5 py-3.5">ID Terima & Tanggal</th>
@@ -916,28 +978,28 @@ export default function PengadaanIndex({
                                     <tbody className="divide-y divide-slate-100">
                                         {riwayatPenerimaan.map((pb) => (
                                             <tr key={pb.id_penerimaan} className="hover:bg-slate-50/60 transition">
-                                                <td className="px-5 py-3.5 font-mono font-bold text-emerald-700">
+                                                <td data-label="ID Terima & Tanggal" className="px-5 py-3.5 font-mono font-bold text-emerald-700">
                                                     {pb.id_penerimaan}
                                                     {['pemilik', 'admin', 'gudang'].includes(userRole) && (
                                                         <DetailPenerimaan key={suratSupplier[pb.id_penerimaan]?.id || 'baru'} item={pb} doc={suratSupplier[pb.id_penerimaan]} />
                                                     )}
                                                     <div className="text-[10px] text-slate-400 font-normal">{pb.tanggal_terima}</div>
                                                 </td>
-                                                <td className="px-5 py-3.5 font-semibold text-slate-900">
+                                                <td data-label="No. PO & Supplier" className="px-5 py-3.5 font-semibold text-slate-900">
                                                     <span className="font-mono text-indigo-700">{pb.nomor_pesanan || pb.id_pembelian}</span>
                                                     <div className="text-[10px] text-slate-500">{pb.nama_supplier}</div>
                                                 </td>
-                                                <td className="px-5 py-3.5 font-bold text-slate-900">
+                                                <td data-label="Barang" className="px-5 py-3.5 font-bold text-slate-900">
                                                     {pb.nama_barang}
                                                     <div className="text-[10px] text-slate-400 font-normal">Dipesan: {pb.jumlah_dipesan} {pb.satuan}</div>
                                                 </td>
-                                                <td className="px-5 py-3.5 text-center font-bold text-slate-800">
+                                                <td data-label="Jumlah Datang" className="px-5 py-3.5 text-center font-bold text-slate-800">
                                                     {pb.jumlah_diterima} {pb.satuan}
                                                 </td>
-                                                <td className="px-5 py-3.5 text-center font-black text-emerald-700">
+                                                <td data-label="Diterima Layak (Stok +)" className="px-5 py-3.5 text-center font-black text-emerald-700">
                                                     +{pb.jumlah_layak ?? pb.jumlah_diterima} {pb.satuan}
                                                 </td>
-                                                <td className="px-5 py-3.5 text-center">
+                                                <td data-label="Ditolak / Rusak" className="px-5 py-3.5 text-center">
                                                     {pb.jumlah_ditolak > 0 ? (
                                                         <span className="font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                                                             {pb.jumlah_ditolak} {pb.satuan}
@@ -946,14 +1008,14 @@ export default function PengadaanIndex({
                                                         <span className="text-slate-400">0</span>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-3.5">
+                                                <td data-label="Kondisi & Catatan" className="px-5 py-3.5">
                                                     <div className="font-medium text-slate-800">{pb.kondisi_barang}</div>
                                                     {pb.catatan && <div className="text-[10px] text-slate-500 italic">{pb.catatan}</div>}
                                                 </td>
-                                                <td className="px-5 py-3.5 font-semibold text-slate-700">
+                                                <td data-label="Lokasi Penerimaan" className="px-5 py-3.5 font-semibold text-slate-700">
                                                     {pb.lokasi_penerimaan}
                                                 </td>
-                                                <td className="px-5 py-3.5 text-slate-600">
+                                                <td data-label="Penerima" className="px-5 py-3.5 text-slate-600">
                                                     {pb.diterima_oleh || 'Staf Gudang'}
                                                 </td>
                                             </tr>
@@ -974,15 +1036,36 @@ export default function PengadaanIndex({
                 )}
 
                 {order && <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-                    <form className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm" onSubmit={handleSimpanPo}>
-                        <h2 className="font-bold">Draf PO · {order.id_pengajuan}</h2>
-                        <p>{order.lokasi_pemohon} · {order.nama_barang} × {order.jumlah_pembelian}</p>
+                    <form className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 text-sm" onSubmit={handleSimpanPo}>
+                        <h2 className="font-bold">Draf PO &middot; {order.lokasi_pemohon}</h2>
                         <label className="block">Supplier<select required className="block w-full rounded border p-2" value={poForm.id_supplier} onChange={e=>setPoForm({...poForm,id_supplier:e.target.value})}>
                             {suppliers.map(s=><option key={s.id_supplier} value={s.id_supplier}>{s.nama_supplier}</option>)}
                         </select></label>
-                        <label className="block">Harga beli per unit (Rp)<input className="block w-full rounded border p-2" type="number" required min="0" value={poForm.harga} onChange={e=>setPoForm({...poForm,harga:Number(e.target.value)})}/></label>
+                        {poLines.map((line, i) => (
+                            <div key={line.id_baris_pengajuan} className="space-y-2 rounded-xl border p-3">
+                                <div className="flex justify-between gap-2">
+                                    <strong>{line.nama_barang} &times; {line.jumlah_pembelian}</strong>
+                                    {i > 0 && <button type="button" className="text-rose-700" onClick={() => setPoLines(poLines.filter(p => p !== line))}>Hapus</button>}
+                                </div>
+                                <p className="text-xs text-slate-500">{line.id_pengajuan}</p>
+                                <label>Harga beli per unit (Rp)
+                                    <input className="block w-full rounded border p-2" type="number" required min="0" value={line.harga_beli}
+                                        onChange={e => setPoLines(poLines.map(p => p === line ? {...p, harga_beli: Number(e.target.value)} : p))} />
+                                </label>
+                                <p className="text-right text-xs">Subtotal Rp {(line.jumlah_pembelian * line.harga_beli).toLocaleString('id-ID')}</p>
+                            </div>
+                        ))}
+                        {available.length > 0 && <label className="block">Tambah barang yang disetujui untuk cabang ini
+                            <select className="mt-1 w-full rounded-lg border p-2" value="" onChange={e => {
+                                const line = available.find(p => p.id_baris_pengajuan === e.target.value);
+                                if (line) setPoLines([...poLines, {...line, harga_beli: Number(line.harga_beli)}]);
+                            }}>
+                                <option value="">Pilih barang untuk supplier yang sama</option>
+                                {available.map(p => <option key={p.id_baris_pengajuan} value={p.id_baris_pengajuan}>{p.nama_barang} ({p.jumlah_pembelian}) - {p.id_pengajuan}</option>)}
+                            </select>
+                        </label>}
                         <input className="w-full rounded border p-2" placeholder="Catatan" maxLength={200} value={poForm.catatan} onChange={e=>setPoForm({...poForm,catatan:e.target.value})}/>
-                        <p>Total Rp {(poForm.harga * order.jumlah_pembelian).toLocaleString('id-ID')}</p>
+                        <p>Total Rp {totalPo.toLocaleString('id-ID')}</p>
                         <button type="button" onClick={()=>setOrder(null)}>Batal</button>
                         <button className="ml-4 rounded-lg bg-blue-600 p-2 text-white">Simpan Draf PO</button>
                     </form>
@@ -1007,7 +1090,7 @@ export default function PengadaanIndex({
                                         required
                                     >
                                     <option value="">Pilih barang</option>
-                                    {barangs.filter(b => revision || (b.id_barang + ' ' + b.nama_barang).toLowerCase().includes(barangQuery.trim().toLowerCase())).map(b => (
+                                    {barangs.filter(b => revision || !tambahan.some(row => row.id_barang === b.id_barang) && (b.id_barang + ' ' + b.nama_barang).toLowerCase().includes(barangQuery.trim().toLowerCase())).map(b => (
                                             <option key={b.id_barang} value={b.id_barang}>
                                                 {b.nama_barang} ({b.id_barang})
                                             </option>
@@ -1043,6 +1126,38 @@ export default function PengadaanIndex({
                                 </div>
 
                                 <RiwayatKebutuhan barang={pengajuanForm.id_barang} cabang={lokasiList.find(t => t.nama_toko === pengajuanForm.lokasi_pemohon)?.id_toko} />
+                                {!revision && <>
+                                    {tambahan.map((row, i) => {
+                                        const update = (changes: Partial<typeof row>) => setTambahan(tambahan.map(r => r === row ? {...r, ...changes} : r));
+
+                                        return (
+                                            <fieldset key={i} className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs">
+                                                <div className="flex items-center justify-between">
+                                                    <strong>Barang {i + 2}</strong>
+                                                    <button type="button" className="text-rose-700" onClick={() => setTambahan(tambahan.filter(r => r !== row))}>Hapus</button>
+                                                </div>
+                                                <input type="search" className="w-full rounded-lg border p-2" placeholder="Cari kode atau nama barang" value={row.query}
+                                                    onChange={e => update({query: e.target.value, id_barang: ''})} />
+                                                <select required aria-label={`Barang ${i + 2}`} className="w-full rounded-lg border p-2" value={row.id_barang}
+                                                    onChange={e => update({id_barang: e.target.value})}>
+                                                    <option value="">Pilih barang</option>
+                                                    {barangs.filter(b => b.id_barang !== pengajuanForm.id_barang
+                                                        && !tambahan.some(r => r !== row && r.id_barang === b.id_barang)
+                                                        && (b.id_barang + ' ' + b.nama_barang).toLowerCase().includes(row.query.trim().toLowerCase()))
+                                                        .map(b => <option key={b.id_barang} value={b.id_barang}>{b.nama_barang} ({b.id_barang})</option>)}
+                                                </select>
+                                                <label className="block">Jumlah kebutuhan
+                                                    <input type="number" required min="1" className="mt-1 w-full rounded-lg border p-2" value={row.jumlah} onChange={e => update({jumlah: Number(e.target.value)})} />
+                                                </label>
+                                                {row.id_barang && <RiwayatKebutuhan key={row.id_barang} barang={row.id_barang} cabang={lokasiList.find(t => t.nama_toko === pengajuanForm.lokasi_pemohon)?.id_toko} />}
+                                            </fieldset>
+                                        );
+                                    })}
+                                    <button type="button" className="w-full rounded-xl border border-dashed border-blue-400 p-2 text-sm font-semibold text-blue-700"
+                                        disabled={tambahan.length + 1 >= barangs.length}
+                                        onClick={() => setTambahan([...tambahan, {id_barang: '', jumlah: 1, query: ''}])}>+ Tambah Barang</button>
+                                    <p className="text-xs text-slate-500">Pemilik memeriksa tiap barang secara terpisah. Gabungkan barang yang disetujui saat membuat PO.</p>
+                                </>}
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-700 mb-1">Alasan Kebutuhan</label>
                                     <textarea
@@ -1136,32 +1251,28 @@ export default function PengadaanIndex({
                             <RiwayatKebutuhan barang={periksaItem.id_barang} cabang={periksaItem.id_cabang_pemohon} />
                             <form onSubmit={handleSimpanPemeriksaan} className="space-y-4">
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Keputusan Pemeriksaan</label>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => setPeriksaForm({ ...periksaForm, tindakan: 'alokasi' })}
-                                            className={`p-2.5 rounded-xl border text-xs font-bold text-center transition ${
-                                                periksaForm.tindakan === 'alokasi'
-                                                    ? 'border-blue-600 bg-blue-50 text-blue-800'
-                                                    : 'border-slate-200 text-slate-600'
-                                            }`}
-                                        >
-                                            Alokasikan Pemenuhan
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setPeriksaForm({ ...periksaForm, tindakan: 'tolak' })}
-                                            className={`p-2.5 rounded-xl border text-xs font-bold text-center transition ${
-                                                periksaForm.tindakan === 'tolak'
-                                                    ? 'border-rose-600 bg-rose-50 text-rose-800'
-                                                    : 'border-slate-200 text-slate-600'
-                                            }`}
-                                        >
-                                            ✕ Tolak Pengajuan
-                                        </button>
-                                        <button type="button" className={periksaForm.tindakan === 'revisi' ? 'rounded border p-2 text-blue-700' : 'p-2'} onClick={()=>setPeriksaForm({...periksaForm,tindakan:'revisi'})}>Minta revisi</button>
-                                    </div>
+                                    <fieldset>
+                                        <legend className="mb-2 text-xs font-semibold text-slate-700">Keputusan Pemeriksaan</legend>
+                                        <div className="grid gap-2 sm:grid-cols-3">
+                                            {([
+                                                ['alokasi', 'Alokasikan Pemenuhan', 'border-blue-600 bg-blue-50 text-blue-800'],
+                                                ['revisi', 'Minta Revisi', 'border-amber-600 bg-amber-50 text-amber-900'],
+                                                ['tolak', 'Tolak Pengajuan', 'border-rose-600 bg-rose-50 text-rose-800'],
+                                            ] as const).map(([tindakan, label, active]) => (
+                                                <button
+                                                    key={tindakan}
+                                                    type="button"
+                                                    aria-pressed={periksaForm.tindakan === tindakan}
+                                                    onClick={() => setPeriksaForm({ ...periksaForm, tindakan })}
+                                                    className={`min-h-11 rounded-xl border px-2 py-2 text-center text-xs font-bold transition ${
+                                                        periksaForm.tindakan === tindakan ? active : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    {label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </fieldset>
                                 </div>
 
                                 {periksaForm.tindakan === 'alokasi' && (
@@ -1334,7 +1445,7 @@ export default function PengadaanIndex({
                                         className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white"
                                         required
                                     >
-                                        {penerimaanPoTarget.items?.map(it => (
+                                        {penerimaanPoTarget.items?.filter(it => it.sisa_belum_diterima > 0).map(it => (
                                             <option key={it.id_barang} value={it.id_barang}>
                                                 {it.nama_barang} (Dipesan: {it.jumlah}, Sisa: {it.sisa_belum_diterima} {it.satuan})
                                             </option>
@@ -1488,26 +1599,36 @@ export default function PengadaanIndex({
                 {/* MODAL 5: DETAIL PO */}
                 {viewPo && (
                     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100">
+                        <div className="bg-white max-h-[90dvh] overflow-y-auto rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100">
                             <div className="flex items-center justify-between border-b pb-3 mb-4">
                                 <div>
-                                    <h3 className="font-bold text-slate-900 text-lg">Rincian PO: {viewPo.id_pembelian}</h3>
-                                    <p className="text-xs text-slate-500">Supplier: {viewPo.nama_supplier} &bull; Status: {viewPo.status}</p>
+                                    <h3 className="font-bold text-slate-900 text-lg">{ordering ? 'Pesan ke Supplier' : 'Rincian PO'} &middot; {viewPo.id_pembelian}</h3>
+                                    <p className="text-xs text-slate-500">Supplier: {viewPo.nama_supplier} &bull; Status: {getPoStatusBadge(viewPo).label}</p>
                                 </div>
-                                <button onClick={() => setViewPo(null)} className="p-1 text-slate-400 hover:text-slate-700">
+                                <button disabled={confirmation.processing} aria-label="Tutup" onClick={() => setViewPo(null)} className="p-1 text-slate-400 hover:text-slate-700">
                                     <X className="w-5 h-5" />
                                 </button>
                             </div>
 
                             <div className="mb-4 space-y-2 text-xs">
+                                {viewPo.catatan && <p className="whitespace-pre-line break-words text-slate-600">{viewPo.catatan}</p>}
+                                {viewPo.ada_foto_bukti && (
+                                    <a className="inline-block font-semibold text-blue-700 underline" target="_blank" rel="noreferrer"
+                                        href={`/pengadaan/po/${encodeURIComponent(viewPo.id_pembelian)}/bukti`}>Lihat foto bukti pemesanan</a>
+                                )}
+                                {viewPo.no_hp_supplier && <p>Telepon {viewPo.no_hp_supplier}</p>}
+                                {viewPo.email_supplier && <p>Email {viewPo.email_supplier}</p>}
+                                {(viewPo.bisa_pesan || viewPo.bisa_terima || viewPo.semua_diterima) && (
                                 <button className="rounded-lg bg-indigo-600 p-2 text-white" onClick={() => unduhPdf('Pesanan Pembelian',viewPo.id_pembelian,[
-                                    'Cabang: '+viewPo.nama_cabang_penerima, 'Supplier: '+viewPo.nama_supplier, 'Tanggal: '+viewPo.tanggal_pembelian,
-                                    'Status: '+viewPo.status, ...(viewPo.items ?? []).map(item => item.nama_barang+' | '+item.jumlah+' x Rp '+Number(item.harga_beli).toLocaleString('id-ID')+' = Rp '+Number(item.subtotal).toLocaleString('id-ID')),
-                                    'Total Rp '+Number(viewPo.total_pembelian).toLocaleString('id-ID'), viewPo.catatan ?? '',
-                                ])}>Unduh PO PDF</button>
+                                    'Cabang: '+viewPo.nama_cabang_penerima, 'Supplier: '+viewPo.nama_supplier, 'Tanggal: '+(ordering ? confirmation.data.tanggal_pesan : viewPo.tanggal_pembelian),
+                                    ...(viewPo.items ?? []).map(item => item.nama_barang+' | '+item.jumlah+' x Rp '+Number(item.harga_beli).toLocaleString('id-ID')+' = Rp '+Number(item.subtotal).toLocaleString('id-ID')),
+                                    'Total Rp '+Number(viewPo.total_pembelian).toLocaleString('id-ID'),
+                                ])}>Unduh PO PDF</button>)}
+                                {ordering && <>
                                 <p>Lampirkan PDF yang diunduh saat mengirim pesanan ke supplier.</p>
                                 {viewPo.email_supplier && <a className="mr-4 text-blue-700" href={`mailto:${viewPo.email_supplier}?subject=PO%20${viewPo.id_pembelian}`}>Buka email</a>}
                                 {viewPo.no_hp_supplier && <a className="text-blue-700" target="_blank" rel="noreferrer" href={`https://wa.me/${viewPo.no_hp_supplier.replace(/\D/g,'').replace(/^0/,'62')}?text=PO%20${viewPo.id_pembelian}`}>Buka WhatsApp</a>}
+                                </>}
                             </div>
                             <div className="space-y-3 max-h-80 overflow-y-auto">
                                 {viewPo.items?.map((item, i) => (
@@ -1534,6 +1655,51 @@ export default function PengadaanIndex({
                                 <span>Total Anggaran:</span>
                                 <span className="text-indigo-900 font-black">Rp {Number(viewPo.total_pembelian).toLocaleString('id-ID')}</span>
                             </div>
+                            {viewPo.bisa_pesan && !ordering && (
+                                <button onClick={() => setOrdering(true)} className="mt-4 w-full rounded-lg bg-indigo-600 p-3 text-sm font-semibold text-white">Pesan ke Supplier</button>
+                            )}
+                            {ordering && (
+                                <form className="mt-4 space-y-3 border-t pt-4 text-sm" onSubmit={event => {
+                                    event.preventDefault();
+                                    confirmation.post(`/pengadaan/po/${viewPo.id_pembelian}/terbit`, {
+                                        preserveScroll: true,
+                                        onSuccess: () => setViewPo(null),
+                                    });
+                                }}>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label>Tanggal pemesanan
+                                            <input className="block w-full rounded-lg border p-2" type="date" required max={today}
+                                                value={confirmation.data.tanggal_pesan} onChange={e => confirmation.setData('tanggal_pesan', e.target.value)} />
+                                        </label>
+                                        <label>Estimasi tiba (opsional)
+                                            <input className="block w-full rounded-lg border p-2" type="date" min={confirmation.data.tanggal_pesan}
+                                                value={confirmation.data.estimasi} onChange={e => confirmation.setData('estimasi', e.target.value)} />
+                                        </label>
+                                    </div>
+                                    <label className="block">Referensi bukti pemesanan (opsional)
+                                        <input className="block w-full rounded-lg border p-2" placeholder="Nomor konfirmasi atau referensi pesan" maxLength={150}
+                                            value={confirmation.data.referensi} onChange={e => confirmation.setData('referensi', e.target.value)} />
+                                    </label>
+                                    <label className="block">Foto bukti pemesanan (opsional)
+                                        <input type="file" accept="image/jpeg,image/png,image/webp"
+                                            className="mt-1 block w-full rounded-lg border p-2 text-xs file:mr-2 file:rounded-md file:bg-indigo-50 file:px-3 file:py-2 file:text-indigo-700"
+                                            onChange={e => confirmation.setData('foto_bukti', e.target.files?.[0] ?? null)} />
+                                        <span className="text-xs text-slate-500">JPG, PNG atau WebP, maksimal 5 MB.</span>
+                                    </label>
+                                    <p className="rounded-lg bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
+                                        Konfirmasi ini mencatat pengiriman pesanan. Balasan supplier diperiksa lewat WhatsApp atau email.
+                                        Tombol Terima Barang langsung tersedia. Gunakan setelah barang tiba dan diperiksa.
+                                    </p>
+                                    <label className="flex items-start gap-2">
+                                        <input type="checkbox" required className="mt-1" />
+                                        Saya sudah mengirim pesanan ini ke supplier.
+                                    </label>
+                                    {Object.values(confirmation.errors).map(error => <p key={error} role="alert" className="text-red-600">{error}</p>)}
+                                    <button disabled={confirmation.processing} className="w-full rounded-lg bg-indigo-600 p-3 font-semibold text-white disabled:opacity-50">
+                                        {confirmation.processing ? 'Menyimpan...' : 'Konfirmasi Pemesanan'}
+                                    </button>
+                                </form>
+                            )}
                         </div>
                     </div>
                 )}

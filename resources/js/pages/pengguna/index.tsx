@@ -19,10 +19,10 @@ interface Props {
 
 const roleBadge: Record<string, { label: string; cls: string }> = {
     admin: { label: 'Admin', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-    pemilik: { label: 'Pemilik Toko', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-    gudang: { label: 'Staf Gudang', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-    penjualan: { label: 'Kasir Penjualan', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    service: { label: 'Teknisi Servis', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+    pemilik: { label: 'Pemilik', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    gudang: { label: 'Gudang', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+    penjualan: { label: 'Kasir', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    service: { label: 'Teknisi', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
 };
 
 export default function PenggunaIndex({
@@ -88,7 +88,7 @@ export default function PenggunaIndex({
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight text-slate-900">Data Pengguna & Hak Akses</h1>
                         <p className="text-sm text-slate-500 mt-1">
-                            Kelola akun staf operasional (Pemilik, Staf Gudang, Kasir Penjualan, Teknisi Servis) beserta peran aksesnya.
+                            Kelola akun, peran, dan cabang pengguna.
                         </p>
                     </div>
                     {canManage && (
@@ -101,12 +101,12 @@ export default function PenggunaIndex({
                     )}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3 sm:flex sm:flex-wrap">
                     {['semua', 'pemilik', 'admin', 'gudang', 'penjualan', 'service'].map((r) => (
                         <button
                             key={r}
                             onClick={() => handleFilter(r)}
-                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                            className={`px-1 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
                                 roleFilter === r ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                             }`}
                         >
@@ -140,7 +140,7 @@ export default function PenggunaIndex({
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <table className="mobile-cards w-full text-sm text-left">
                             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
                                 <tr>
                                     <th className="px-6 py-4">ID Pengguna</th>
@@ -155,26 +155,26 @@ export default function PenggunaIndex({
 
                                     return (
                                         <tr key={u.id_pengguna} className="hover:bg-slate-50">
-                                            <td className="px-6 py-4 font-mono text-xs text-slate-500">{u.id_pengguna}</td>
-                                            <td className="px-6 py-4 font-semibold text-slate-900">
+                                            <td data-label="ID Pengguna" className="px-6 py-4 font-mono text-xs text-slate-500">{u.id_pengguna}</td>
+                                            <td data-label="Username" className="px-6 py-4 font-semibold text-slate-900">
                                                 {u.username}
                                                 {u.id_pengguna === currentUserId && (
                                                     <span className="ml-2 px-2 py-0.5 text-[10px] rounded bg-slate-100 text-slate-600 font-semibold">Anda</span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td data-label="Peran" className="px-6 py-4">
                                                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${badge.cls}`}>
                                                     <Shield className="w-3 h-3" /> {badge.label} · {['admin', 'pemilik'].includes(u.role) ? 'Semua cabang' : cabangList[u.id_cabang ?? ''] ?? 'Belum ditetapkan'}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-right">
+                                            <td data-label="Aksi" className="px-6 py-4 text-right">
                                                 {canManage && (isOwner || u.role !== 'pemilik') && (
                                                     <div className="flex justify-end gap-1.5">
-                                                        <button onClick={() => openEdit(u)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
+                                                        <button aria-label={`Edit ${u.username}`} onClick={() => openEdit(u)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                                                             <Edit3 className="w-4 h-4" />
                                                         </button>
                                                         {u.id_pengguna !== currentUserId && (
-                                                            <button onClick={() => handleDelete(u)} className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg">
+                                                            <button aria-label={`Hapus ${u.username}`} onClick={() => handleDelete(u)} className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg">
                                                                 <Trash2 className="w-4 h-4" />
                                                             </button>
                                                         )}

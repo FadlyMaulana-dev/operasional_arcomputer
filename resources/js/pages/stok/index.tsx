@@ -1,5 +1,6 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
+    Check, X, MessageSquareText,
     Box,
     AlertTriangle,
     Search,
@@ -9,6 +10,7 @@ import {
     Building2,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { DistribusiInternal  } from '@/components/distribusi-internal';
 import type {Distribution} from '@/components/distribusi-internal';
 import { DetailTransfer, SampahSurat   } from '@/components/surat-jalan';
@@ -114,7 +116,18 @@ interface OpnameItem {
     tanggal_konfirmasi?: string;
 }
 
+interface PengajuanAktif {
+    id_barang: string;
+    id_cabang_pemohon: string;
+    id_pengajuan: string;
+    status: string;
+    id_pembelian: string | null;
+    id_transfer: string | null;
+}
+
 interface Props {
+    pengajuanAktif: PengajuanAktif[];
+    terpenuhiTerakhir: Pick<PengajuanAktif, 'id_barang' | 'id_cabang_pemohon' | 'id_pengajuan'>[];
     stok_barang: StokBarangItem[];
     daftar_toko: Toko[];
     userBranch?: string;
@@ -144,6 +157,8 @@ function quantity(value: number, unit?: string, signed = false) {
 }
 
 export default function StokIndex({
+    pengajuanAktif = [],
+    terpenuhiTerakhir = [],
     stok_barang = [],
     daftar_toko = [], userBranch, tokoTransfer = [], rakTransfer = [],
     daftar_lokasi_penyimpanan = [],
@@ -391,6 +406,10 @@ export default function StokIndex({
         switch (status) {
             case 'Diajukan':
                 return { label: 'Menunggu Keputusan', color: 'bg-amber-50 text-amber-800 border-amber-200' };
+            case 'Disetujui':
+                return { label: status, color: 'bg-teal-50 text-teal-800 border-teal-200' };
+            case 'Ditolak':
+                return { label: status, color: 'bg-rose-50 text-rose-700 border-rose-200' };
             case 'Dalam Pengiriman':
                 return { label: 'Dalam Pengiriman', color: 'bg-blue-50 text-blue-700 border-blue-200' };
             case 'Diterima Lengkap':
@@ -733,12 +752,13 @@ export default function StokIndex({
                                                             {k.defisit_cabang} Unit
                                                         </td>
                                                         <td className="px-5 py-3.5 text-right">
-                                                            <button
-                                                                onClick={() => router.get('/pengadaan?tab=pengajuan')}
-                                                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-xs transition"
-                                                            >
-                                                                + Ajukan Pengadaan
-                                                            </button>
+                                                            <TindakanMinimum
+                                                                item={k}
+                                                                toko={toko}
+                                                                role={userRole}
+                                                                selesai={terpenuhiTerakhir.find(p => p.id_cabang_pemohon === toko.id_toko && p.id_barang === k.id_barang)?.id_pengajuan}
+                                                                aktif={pengajuanAktif.find(p => p.id_cabang_pemohon === toko.id_toko && p.id_barang === k.id_barang)}
+                                                            />
                                                         </td>
                                                     </tr>
                                                 ))}
@@ -836,26 +856,14 @@ export default function StokIndex({
                                                                         )}
                                                                     </td>
                                                                     <td className="px-5 py-3.5 text-center">
-                                                                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
+                                                                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${badge.color}`}>
+                                                                            <span className="size-1.5 rounded-full bg-current" aria-hidden />
                                                                             {badge.label}
                                                                         </span>
-                                                                        {t.catatan && <p className="mt-1 max-w-xs text-xs text-slate-600">{t.catatan}</p>}
-                                                                        {t.penyelesaian_selisih && (
-                                                                            <div className="text-[10px] text-slate-500 mt-1 max-w-xs">{t.penyelesaian_selisih}</div>
-                                                                        )}
+                                                                        {(t.catatan || t.penyelesaian_selisih) && <CatatanTransfer item={t} />}
                                                                     </td>
                                                                     <td className="px-5 py-3.5 text-right space-x-1.5">
-                                                                    {userRole === 'pemilik' && t.status === 'Diajukan' && (['disetujui', 'ditolak'] as const).map(keputusan =>
-                                                                        <button key={keputusan} className="rounded-lg border px-2 py-1 text-xs" onClick={() => {
-                                                                            const catatan = prompt(keputusan === 'ditolak' ? 'Alasan penolakan (wajib)' : 'Catatan persetujuan (opsional)');
-
-                                                                            if (catatan !== null) {
-                                                                                router.post(`/stok/transfer/${t.id_transfer}/keputusan`, { keputusan, catatan }, {
-                                                                                onError: errors => alert(Object.values(errors).join('\n')),
-                                                                            });
-}
-                                                                        }}>{keputusan === 'ditolak' ? 'Tolak' : 'Setujui'}</button>
-                                                                    )}
+                                                                        {userRole === 'pemilik' && t.status === 'Diajukan' && <AksiTransfer item={t} />}
                                                                         {canRecord && (!userBranch || t.id_cabang_asal === userBranch) && (t.status === 'Disetujui' || (t.status === 'Dalam Pengiriman' && t.jumlah_kirim < t.jumlah_minta)) && (
                                                                             <button
                                                                                 onClick={() => openKirimModal(t)}
@@ -1651,3 +1659,212 @@ StokIndex.layout = {
         { title: 'Persediaan & Stok', href: '/stok' },
     ],
 };
+
+function AksiTransfer({ item }: { item: TransferItem }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ keputusan: 'disetujui', catatan: '' });
+    const reject = form.data.keputusan === 'ditolak';
+    const action = reject ? 'Tolak' : 'Setujui';
+    const green = 'bg-emerald-700 text-white hover:bg-emerald-800';
+    const button = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ';
+
+    function start(keputusan: 'disetujui' | 'ditolak') {
+        form.clearErrors();
+        form.setData({ keputusan, catatan: '' });
+        setOpen(true);
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={(value) => !form.processing && setOpen(value)}>
+            <div className="ml-auto flex w-max flex-col gap-2 sm:flex-row">
+                <button type="button" className={button + green} onClick={() => start('disetujui')}>
+                    <Check size={15} aria-hidden /> Setujui
+                </button>
+                <button type="button" className={button + 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'} onClick={() => start('ditolak')}>
+                    <X size={15} aria-hidden /> Tolak
+                </button>
+            </div>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{action} permintaan transfer?</DialogTitle>
+                    <DialogDescription>Transfer {item.id_transfer}</DialogDescription>
+                </DialogHeader>
+                <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                    <p className="mb-1 font-semibold text-slate-900">{item.nama_barang} · {item.jumlah_minta} unit</p>
+                    {item.lokasi_asal} &rarr; {item.lokasi_tujuan}
+                </div>
+                <form className="space-y-4" onSubmit={(event) => {
+                    event.preventDefault();
+                    if (form.processing || (reject && !form.data.catatan.trim())) return;
+                    form.post(`/stok/transfer/${item.id_transfer}/keputusan`, {
+                        preserveScroll: true,
+                        onSuccess: () => setOpen(false),
+                    });
+                }}>
+                    <label className="block text-sm font-medium">
+                        {reject ? 'Alasan penolakan (wajib)' : 'Catatan persetujuan (opsional)'}
+                        <textarea
+                            className="mt-2 block w-full resize-y rounded-lg border p-3 text-sm font-normal focus:ring-2 focus:ring-blue-500"
+                            rows={3}
+                            required={reject}
+                            maxLength={255}
+                            disabled={form.processing}
+                            placeholder={reject ? 'Jelaskan alasan penolakan' : 'Tambahkan catatan untuk gudang'}
+                            value={form.data.catatan}
+                            onChange={(event) => form.setData('catatan', event.target.value)}
+                        />
+                    </label>
+                    {form.hasErrors && <p role="alert" className="text-sm text-rose-700">{Object.values(form.errors).join(' ')}</p>}
+                    <DialogFooter>
+                        <button type="button" disabled={form.processing} className={button + 'border hover:bg-muted'} onClick={() => setOpen(false)}>Batal</button>
+                        <button type="submit" disabled={form.processing || (reject && !form.data.catatan.trim())}
+                            className={button + (reject ? 'bg-rose-700 text-white hover:bg-rose-800' : green)}>
+                            {form.processing ? 'Menyimpan…' : action + ' transfer'}
+                        </button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function CatatanTransfer({ item }: { item: TransferItem }) {
+    const notes = item.catatan?.split(/\r?\n| \| /).filter((line) => line.trim());
+
+    return (
+        <Dialog>
+            <DialogTrigger asChild>
+                <button type="button" aria-label={`Lihat catatan ${item.id_transfer}`}
+                    className="mx-auto mt-1 flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">
+                    <MessageSquareText size={14} aria-hidden /> Lihat catatan
+                </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Catatan transfer</DialogTitle>
+                    <DialogDescription>{item.id_transfer} · {item.nama_barang}</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+                    {notes?.map((line, index) => {
+                        const decision = line.match(/^\[(Disetujui|Ditolak) oleh (.+) (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+                        return (
+                            <section key={index} className="rounded-xl border bg-muted/40 p-4">
+                                {decision && (
+                                    <header className="mb-1">
+                                        <h3 className="font-semibold">{decision[1]} oleh {decision[2]}</h3>
+                                        <p className="text-xs text-muted-foreground">{decision[3].split('-').reverse().join('/')} · {decision[4]}</p>
+                                    </header>
+                                )}
+                                <p>{decision ? decision[5] : line}</p>
+                            </section>
+                        );
+                    })}
+                    {item.penyelesaian_selisih && (
+                        <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
+                            <h3 className="mb-1 font-semibold">Penyelesaian selisih</h3>
+                            <p className="whitespace-pre-wrap">{item.penyelesaian_selisih}</p>
+                        </section>
+                    )}
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+type BarangKritis = StokBarangItem & { stok_cabang: number; min_cabang: number; defisit_cabang: number };
+
+function TindakanMinimum({ item, toko, role, aktif, selesai }: {
+    item: BarangKritis;
+    toko: Toko;
+    role: string;
+    aktif?: PengajuanAktif;
+    selesai?: string;
+}) {
+    const [open, setOpen] = useState(false);
+    const unit = item.satuan || 'Pcs';
+    const form = useForm({
+        id_barang: item.id_barang,
+        lokasi_pemohon: toko.nama_toko,
+        id_cabang_pemohon: toko.id_toko,
+        jumlah: String(Math.max(1, item.defisit_cabang)),
+        alasan: item.stok_cabang === 0 ? 'Stok habis. Mohon tambahan persediaan.' :
+            'Stok tersisa ' + item.stok_cabang + ' ' + unit + ' dengan batas minimum ' + item.min_cabang + ' ' + unit + '.',
+        dari_stok: true,
+        status: 'diajukan',
+    });
+
+    if (aktif) {
+        const pending = ['diajukan', 'diperiksa'].includes(aktif.status);
+        const revisi = aktif.status === 'revisi';
+        const label = pending ? 'Menunggu persetujuan' : revisi ? 'Perlu revisi' :
+            aktif.id_pembelian && aktif.id_transfer ? 'PO dan transfer' :
+            aktif.id_pembelian ? 'PO diproses' : aktif.id_transfer ? 'Transfer diproses' : 'Dalam pemenuhan';
+        return (
+            <div className="flex flex-col items-end gap-1">
+                <span className={'whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ' +
+                    (pending || revisi ? 'bg-amber-50 text-amber-800' : 'bg-indigo-50 text-indigo-700')}>{label}</span>
+                {role !== 'pemilik' || pending ? (
+                    <button className="text-xs font-semibold text-blue-700 hover:underline"
+                        onClick={() => router.get('/pengadaan', { tab: 'pengajuan', search: aktif.id_pengajuan })}>
+                        {role === 'pemilik' ? 'Periksa ' : ''}{aktif.id_pengajuan}
+                    </button>
+                ) : <span className="text-xs text-slate-500">{aktif.id_pengajuan}</span>}
+            </div>
+        );
+    }
+
+    const riwayat = selesai && <p className="mb-1 text-xs font-medium text-emerald-700">{selesai} terpenuhi</p>;
+    if (role === 'pemilik') return riwayat || <span className="text-xs text-slate-500">Belum ada pengajuan aktif</span>;
+
+    return (
+        <Dialog open={open} onOpenChange={value => {
+            if (form.processing) return;
+            if (value) {
+                form.reset();
+                form.clearErrors();
+            }
+            setOpen(value);
+        }}>
+            {riwayat}
+            <DialogTrigger asChild>
+                <button className="whitespace-nowrap rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white hover:bg-blue-700">
+                    + Ajukan Pengadaan
+                </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Ajukan kebutuhan barang</DialogTitle>
+                    <DialogDescription>{toko.nama_toko}</DialogDescription>
+                </DialogHeader>
+                <section className="rounded-xl border bg-slate-50 p-4 text-sm text-slate-900">
+                    <h3 className="font-semibold">{item.nama_barang} · {item.id_barang}</h3>
+                    <dl className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-600">
+                        <div><dt>Stok saat ini</dt><dd className="font-bold text-rose-700">{item.stok_cabang} {unit}</dd></div>
+                        <div><dt>Minimum</dt><dd className="font-bold">{item.min_cabang} {unit}</dd></div>
+                        <div><dt>Defisit</dt><dd className="font-bold text-amber-800">{item.defisit_cabang} {unit}</dd></div>
+                    </dl>
+                </section>
+                <form className="space-y-4 text-sm" onSubmit={event => {
+                    event.preventDefault();
+                    if (form.processing || !form.data.alasan.trim()) return;
+                    form.post('/pengadaan/pengajuan', { preserveScroll: true, onSuccess: () => setOpen(false) });
+                }}>
+                    <label className="block font-medium">Jumlah pengajuan ({unit})
+                        <input className="mt-1 block w-full rounded-lg border p-2" type="number" min="1" required
+                            value={form.data.jumlah} onChange={e => form.setData('jumlah', e.target.value)} />
+                    </label>
+                    <label className="block font-medium">Alasan
+                        <textarea className="mt-1 block w-full rounded-lg border p-2 font-normal" rows={3} required maxLength={255}
+                            value={form.data.alasan} onChange={e => form.setData('alasan', e.target.value)} />
+                    </label>
+                    {form.hasErrors && <p role="alert" className="text-rose-700">{Object.values(form.errors).join(' ')}</p>}
+                    <DialogFooter>
+                        <button type="button" className="rounded-lg border px-4 py-2" disabled={form.processing} onClick={() => setOpen(false)}>Batal</button>
+                        <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                            disabled={form.processing || !form.data.alasan.trim()}>{form.processing ? 'Mengirim…' : 'Kirim pengajuan'}</button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}

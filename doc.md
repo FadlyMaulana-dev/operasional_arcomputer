@@ -15,6 +15,7 @@ Dokumen ini menjadi indeks dan peta arsitektur aplikasi Bantul (pusat) dan Kotag
 | Batas implementasi | [CLAUDE.md](CLAUDE.md) · [Aturan coding](docs/05-aturan-coding.md) |
 | Konteks setiap modul dan ID tugas | [Daftar tugas](task/05-tugas.md) · [Catatan lintas modul](task/CATATAN.md) |
 | Pengujian | [Panduan](TESTING.md) · [Hasil](docs/06-hasil-uji.md) |
+| Deployment VPS | [Panduan deploy VPS](docs/11-panduan-deploy-vps.md) |
 
 ## Alur aplikasi
 

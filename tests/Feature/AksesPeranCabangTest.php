@@ -91,7 +91,7 @@ test('admin dan pemilik terpisah tanpa mengganti sandi admin atau menggandakan a
     expect($owner->cabangAktif())->toBeTrue();
     expect($admin->fresh()->cabangAktif())->toBeTrue();
     $this->post('/login', ['username' => 'admin_ar', 'password' => 'temporary-admin-test', 'role' => 'pemilik'])->assertSessionHasErrors('role');
-    $this->post('/login', ['username' => 'admin_ar', 'password' => 'temporary-admin-test', 'role' => 'admin'])->assertRedirect('/dashboard');
+    $this->post('/login', ['username' => 'admin_ar', 'password' => 'temporary-admin-test'])->assertRedirect('/dashboard');
     $this->assertAuthenticatedAs($admin->fresh());
     $this->post('/pengguna', ['role' => 'pemilik'])->assertForbidden();
     $this->put('/pengguna/'.$owner->getKey(), ['role' => 'admin'])->assertForbidden();
@@ -101,6 +101,6 @@ test('admin dan pemilik terpisah tanpa mengganti sandi admin atau menggandakan a
     $this->post('/stok/transfer/TR/keputusan')->assertForbidden();
     expect($owner->fresh()->role)->toBe('pemilik');
     $this->post('/logout');
-    $this->post('/login', ['username' => 'pemilik_ar', 'password' => 'temporary-owner-test', 'role' => 'pemilik'])->assertRedirect('/dashboard');
+    $this->post('/login', ['username' => 'pemilik_ar', 'password' => 'temporary-owner-test'])->assertRedirect('/dashboard');
     $this->assertAuthenticatedAs($owner);
 });

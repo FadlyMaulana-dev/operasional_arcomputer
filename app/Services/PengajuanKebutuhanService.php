@@ -8,6 +8,17 @@ use Illuminate\Support\Str;
 
 class PengajuanKebutuhanService
 {
+    public static function aktifUntukStok(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('pengajuan_kebutuhan as pk')
+            ->leftJoin('pembelian as po', 'po.id_pembelian', '=', 'pk.id_pembelian')
+            ->whereIn('pk.status', ['diajukan', 'diperiksa', 'revisi', 'dalam pemenuhan'])
+            ->where(function ($q) {
+                $q->whereNull('po.status')->orWhereNotIn('po.status', ['ditolak', 'dibatalkan'])
+                    ->orWhereNotNull('pk.id_transfer');
+            });
+    }
+
     public static function buat(array $validated): array
     {
         $prefix = 'REQ-' . date('Ymd');

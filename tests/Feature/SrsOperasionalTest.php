@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Middleware\NotifikasiOperasional;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SrsOperasionalTest extends TestCase
@@ -50,6 +52,115 @@ class SrsOperasionalTest extends TestCase
         $this->post('/pengadaan/pengajuan/P/periksa')->assertForbidden();
     }
 
+    public function test_po_lama_memerlukan_konfirmasi_supplier_sebelum_penerimaan(): void
+    {
+        $this->actingAs(new User(['id_pengguna'=>'U', 'username'=>'petugas', 'id_cabang'=>'K', 'role'=>'gudang']));
+        DB::statement('CREATE TABLE supplier (id_supplier TEXT, is_active INTEGER)');
+        DB::statement("INSERT INTO supplier VALUES ('SUP',1)");
+        DB::statement('CREATE TABLE barang (id_barang TEXT)');
+        DB::statement("INSERT INTO barang VALUES ('M')");
+        DB::statement('CREATE TABLE pembelian (id_pembelian TEXT, id_cabang_penerima TEXT, id_supplier TEXT, status TEXT, status_pesanan TEXT, tanggal_pembelian TEXT, catatan TEXT)');
+        DB::statement("INSERT INTO pembelian VALUES ('P','K','SUP','menunggu_persetujuan',NULL,NULL,'Awal')");
+        $url = '/pengadaan/po/P/terbit';
+        $this->post($url)->assertSessionHasErrors('po');
+        DB::table('pembelian')->update(['status'=>'disetujui']);
+        $this->post('/pengadaan/penerimaan', [
+            'id_pembelian'=>'P', 'id_barang'=>'M', 'jumlah_datang'=>4, 'jumlah_layak'=>4,
+            'lokasi_penerimaan'=>'Kotagede', 'kondisi_barang'=>'Baik',
+        ])->assertSessionHasErrors(['penerimaan'=>'Konfirmasi pemesanan ke supplier sebelum mencatat penerimaan barang.']);
+        $this->post($url, ['estimasi'=>today()->subDay()->toDateString()])->assertSessionHasErrors('estimasi');
+        Storage::fake('local');
+        $this->get('/pengadaan/po/P/bukti')->assertNotFound();
+        $this->post($url, ['foto_bukti'=>UploadedFile::fake()->create('dokumen.pdf', 10, 'application/pdf')])
+            ->assertSessionHasErrors('foto_bukti');
+        $this->post($url, ['foto_bukti'=>UploadedFile::fake()->image('besar.jpg')->size(5121)])
+            ->assertSessionHasErrors('foto_bukti');
+        $this->post($url, [
+            'referensi'=>'REF123', 'estimasi'=>today()->addDay()->toDateString(),
+            'foto_bukti'=>UploadedFile::fake()->image('pesanan.jpg'),
+        ])->assertSessionHas('success');
+        $this->get('/pengadaan/po/P/bukti')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $petugas = auth()->user();
+        $lain = new User(['id_pengguna'=>'L', 'id_cabang'=>'B', 'role'=>'gudang']);
+        $this->actingAs($lain)->get('/pengadaan/po/P/bukti')->assertForbidden();
+        $this->actingAs($petugas);
+        $this->assertDatabaseHas('pembelian', ['status_pesanan'=>'dipesan']);
+        $note = DB::table('pembelian')->value('catatan');
+        $this->assertStringContainsString('Awal', $note);
+        $this->assertStringContainsString('REF123', $note);
+        $this->post($url)->assertSessionHasErrors('po');
+
+        DB::unprepared("
+            ALTER TABLE toko ADD COLUMN is_pusat INTEGER;
+            UPDATE toko SET is_pusat=1 WHERE id_toko='B';
+            ALTER TABLE supplier ADD COLUMN nama_supplier TEXT;
+            UPDATE supplier SET nama_supplier='Supplier';
+            ALTER TABLE barang ADD COLUMN stok_gudang INTEGER;
+            ALTER TABLE barang ADD COLUMN stok_toko INTEGER;
+            ALTER TABLE barang ADD COLUMN total_stok INTEGER;
+            ALTER TABLE barang ADD COLUMN harga_beli INTEGER;
+            CREATE TABLE detail_pembelian (id_detail_pembelian, id_pembelian, id_barang, jumlah INTEGER, harga_beli);
+            INSERT INTO detail_pembelian VALUES ('D','P','M',6,100);
+            INSERT INTO barang (id_barang) VALUES ('N');
+            INSERT INTO detail_pembelian VALUES ('D2','P','N',3,200);
+            CREATE TABLE pengajuan_kebutuhan (id_pengajuan, id_pembelian, status, id_transfer, updated_at);
+            INSERT INTO pengajuan_kebutuhan VALUES ('R','P','dalam pemenuhan',NULL,NULL), ('R2','P','dalam pemenuhan',NULL,NULL);
+            CREATE TABLE lokasi_penyimpanan (id_lokasi, id_cabang, is_active INTEGER, kode_lokasi, jenis_lokasi, created_at);
+            INSERT INTO lokasi_penyimpanan VALUES ('R','K',1,'K-GDG','Gudang',NULL);
+            CREATE TABLE persediaan_lokasi (id_persediaan, id_barang, id_lokasi, jumlah_stok INTEGER, created_at, updated_at);
+            CREATE TABLE stok_per_toko (id_barang, id_toko, jumlah INTEGER);
+            CREATE TABLE servis (id_servis, id_cabang);
+            CREATE TABLE kebutuhan_sparepart_servis (id_servis, id_barang, status_pemenuhan, jumlah_disetujui, updated_at);
+            CREATE TABLE penerimaan_barang (id_penerimaan, id_detail_pembelian, id_pembelian, id_barang, jumlah_dipesan,
+                jumlah_diterima, jumlah_layak, jumlah_ditolak, kondisi_barang, lokasi_penerimaan, catatan, catatan_pemeriksaan,
+                diterima_oleh, id_petugas, tanggal_terima, waktu_terima, waktu_konfirmasi, status_penerimaan, created_at, updated_at);
+            CREATE TABLE mutasi_stok (id_mutasi, rujukan_transaksi, id_penerimaan, id_transfer, id_detail_penjualan,
+                id_pemakaian_sparepart, id_koreksi, kunci_idempotensi, id_barang, tanggal_mutasi, waktu_mutasi, jenis_mutasi,
+                jumlah, stok_sebelum, stok_sesudah, lokasi, lokasi_asal, id_lokasi_asal, lokasi_tujuan, id_lokasi_tujuan,
+                keterangan, id_pengguna, created_at, updated_at);
+        ");
+        foreach ([4, 2] as $qty) {
+            $this->post('/pengadaan/penerimaan', [
+                'id_pembelian'=>'P', 'id_barang'=>'M', 'jumlah_datang'=>$qty, 'jumlah_layak'=>$qty,
+                'lokasi_penerimaan'=>'Kotagede', 'kondisi_barang'=>'Baik',
+            ])->assertSessionHasNoErrors()->assertSessionHas('success');
+            $this->assertDatabaseHas('pembelian', ['status'=>'diterima_sebagian']);
+            $this->assertDatabaseHas('stok_per_toko', ['id_toko'=>'K', 'jumlah'=>$qty === 4 ? 4 : 6]);
+        }
+        $this->assertDatabaseCount('mutasi_stok', 2);
+        $this->assertDatabaseMissing('pengajuan_kebutuhan', ['status'=>'selesai']);
+        $this->post('/pengadaan/penerimaan', [
+            'id_pembelian'=>'P', 'id_barang'=>'N', 'jumlah_datang'=>3, 'jumlah_layak'=>3,
+            'lokasi_penerimaan'=>'Kotagede', 'kondisi_barang'=>'Baik',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertDatabaseHas('stok_per_toko', ['id_barang'=>'N', 'jumlah'=>3]);
+        $this->assertDatabaseHas('pembelian', ['status'=>'diterima']);
+        $this->assertSame(2, DB::table('pengajuan_kebutuhan')->where('status','selesai')->count());
+        $this->assertDatabaseCount('mutasi_stok', 3);
+    }
+
+    public function test_pengajuan_beberapa_barang_dalam_satu_form(): void
+    {
+        $this->actingAs(new User(['id_pengguna'=>'U', 'id_cabang'=>'K', 'role'=>'gudang']));
+        DB::unprepared("
+            CREATE TABLE barang (id_barang TEXT);
+            INSERT INTO barang VALUES ('M'),('N');
+            CREATE TABLE pengajuan_kebutuhan (id_pengajuan TEXT PRIMARY KEY, nomor_pengajuan, versi_pengajuan, id_barang,
+                jumlah, jumlah_transfer, jumlah_pembelian, lokasi_pemohon, id_cabang_pemohon, alasan, id_pengguna,
+                id_pengaju, tanggal_pengajuan, waktu_pengajuan, status, created_at, updated_at);
+            CREATE TABLE detail_pengajuan_kebutuhan (id_baris_pengajuan TEXT PRIMARY KEY, id_pengajuan, id_barang, jumlah_diminta,
+                alasan, jumlah_disetujui, jumlah_untuk_pembelian, jumlah_untuk_transfer, status_keputusan, created_at, updated_at);
+        ");
+        $data = ['alasan'=>'Restok', 'items'=>[['id_barang'=>'M','jumlah'=>3], ['id_barang'=>'M','jumlah'=>5]]];
+        $this->post('/pengadaan/pengajuan', $data)->assertSessionHasErrors('items.1.id_barang');
+        $this->assertDatabaseCount('pengajuan_kebutuhan', 0);
+        $data['items'][1]['id_barang'] = 'N';
+        $this->post('/pengadaan/pengajuan', $data)->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertDatabaseCount('pengajuan_kebutuhan', 2);
+        $this->assertDatabaseHas('detail_pengajuan_kebutuhan', ['id_barang'=>'N', 'jumlah_diminta'=>5]);
+        $this->assertDatabaseHas('detail_pengajuan_kebutuhan', ['id_barang'=>'M', 'jumlah_diminta'=>3]);
+    }
+
     public function test_pesanan_hanya_sesuai_alokasi_dan_tidak_bisa_ganda(): void
     {
         $this->actingAs(new User(['id_pengguna'=>'U', 'id_cabang'=>'K', 'role'=>'gudang']));
@@ -68,8 +179,17 @@ class SrsOperasionalTest extends TestCase
         $data = ['id_supplier'=>'SUP','tanggal_pembelian'=>'2026-12-15','items'=>[['id_barang'=>'M','id_baris_pengajuan'=>'D','jumlah'=>4,'harga_beli'=>100]]];
         $this->post('/pengadaan/po', $data)->assertSessionHasErrors('items');
         $data['items'][0]['jumlah'] = 3;
+        DB::statement("INSERT INTO barang VALUES ('N')");
+        DB::statement("INSERT INTO pengajuan_kebutuhan VALUES ('R2','B','dalam pemenuhan',NULL,NULL)");
+        DB::statement("INSERT INTO detail_pengajuan_kebutuhan VALUES ('R2','D2','N','disetujui',5)");
+        $data['items'][] = ['id_barang'=>'N','id_baris_pengajuan'=>'D2','jumlah'=>5,'harga_beli'=>200];
+        $this->post('/pengadaan/po', $data)->assertSessionHasErrors('items');
+        $this->assertDatabaseCount('pembelian', 0);
+        DB::table('pengajuan_kebutuhan')->where('id_pengajuan','R2')->update(['id_cabang_pemohon'=>'K']);
         $this->post('/pengadaan/po', $data)->assertSessionHas('success');
-        $this->assertDatabaseHas('pembelian', ['status'=>'draf','total_pembelian'=>300]);
+        $this->assertDatabaseHas('pembelian', ['status'=>'draf','total_pembelian'=>1300]);
+        $this->assertDatabaseCount('detail_pembelian', 2);
+        $this->assertSame(2, DB::table('pengajuan_kebutuhan')->where('id_pembelian', DB::table('pembelian')->value('id_pembelian'))->count());
         $this->post('/pengadaan/po', $data)->assertSessionHasErrors('items');
         $this->assertDatabaseCount('pembelian', 1);
         $url = '/pengadaan/po/'.DB::table('pembelian')->value('id_pembelian').'/terbit';

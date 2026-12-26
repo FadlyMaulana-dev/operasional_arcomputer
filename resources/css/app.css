@@ -243,3 +243,78 @@
         grid-column: 1 / -1;
     }
 }
+
+@media screen and (max-width: 767px) {
+    .operations .operational-page > * { min-width: 0; max-width: 100%; }
+    .operations .operational-page h1 { font-size: 1.3rem; line-height: 1.25; }
+    .operations :is(input, select, textarea):not([type="checkbox"], [type="radio"]) { font-size: 1rem; }
+    .operations .fixed.inset-0 > :is(div, form, section) {
+        max-height: calc(100dvh - 1.5rem);
+        overscroll-behavior: contain;
+    }
+
+    .operations .purchase-tabs { padding: .25rem; gap: .125rem; align-items: stretch; }
+    .operations .purchase-tabs > button {
+        position: relative;
+        flex: 1 1 0;
+        flex-direction: column;
+        justify-content: center;
+        white-space: normal;
+        padding: .7rem .125rem;
+        font-size: .6875rem;
+        border-radius: .625rem;
+    }
+    .operations .purchase-tabs > button:not(.border-transparent) { background: #eff6ff; }
+    .operations .purchase-tabs .rounded-full { position: absolute; top: .25rem; right: .25rem; padding-inline: .35rem; }
+
+    .operations .mobile-cards { display: block; background: #f4f7fc; }
+    .operations .mobile-cards > thead { @apply sr-only; }
+    .operations .mobile-cards > tbody { display: grid; gap: .75rem; padding: .625rem; }
+    .operations .mobile-cards > tbody > tr {
+        display: block;
+        min-width: 0;
+        background: white;
+        border: 1px solid #dce5f1;
+        border-radius: .875rem;
+        box-shadow: 0 2px 6px #1d355709;
+    }
+    .operations .mobile-cards td[data-label] {
+        display: flow-root;
+        position: static;
+        padding: .55rem .8rem;
+        text-align: right;
+        overflow-wrap: anywhere;
+        box-shadow: none;
+        font-size: .8125rem;
+    }
+    .operations .mobile-cards td[data-label]::before {
+        content: attr(data-label);
+        float: left;
+        width: 38%;
+        padding-right: .5rem;
+        text-align: left;
+        color: #52647b;
+        font: 500 .75rem/1.5 ui-sans-serif, system-ui, sans-serif;
+    }
+    .operations .mobile-cards td[data-label]:first-child {
+        background: #eff6ff;
+        border-radius: .875rem .875rem 0 0;
+        padding-block: .8rem;
+    }
+    .operations .mobile-cards td[data-label="Aksi"] {
+        border-top: 1px solid #e8edf4;
+        border-radius: 0 0 .875rem .875rem;
+    }
+    .operations .mobile-cards td[data-label="Aksi"]::before,
+    .operations .mobile-cards td[data-label="Aksi"]:empty { display: none; }
+    .operations .mobile-cards td[data-label="Aksi"] > div { flex-flow: row wrap; }
+    .operations .mobile-cards td button {
+        min-height: 44px;
+        min-width: 44px;
+        white-space: normal;
+        justify-content: center;
+    }
+    .operations .mobile-cards td[data-label="Aksi"] button { flex: 1 1 auto; max-width: 100%; }
+    .operations .mobile-cards td[data-label="Aksi"] button:has(svg:only-child) { flex: none; }
+    .operations .mobile-cards td[data-label="Aksi"] button svg { margin-inline: auto; }
+}

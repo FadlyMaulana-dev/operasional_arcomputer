@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -43,6 +44,15 @@ class PengadaanController extends Controller
                 'u.username as nama_pemohon',
                 't.nama_toko as nama_cabang_pemohon'
             );
+
+        // Pilihan gabungan PO tetap lengkap saat daftar pengajuan difilter.
+        $pilihanPo = $canBuy && !$canReview ? (clone $pengajuanQuery)
+            ->join('detail_pengajuan_kebutuhan as d', 'd.id_pengajuan', '=', 'pk.id_pengajuan')
+            ->whereNull('pk.id_pembelian')->where('pk.status', 'dalam pemenuhan')
+            ->whereIn('d.status_keputusan', ['disetujui', 'sebagian'])->where('d.jumlah_untuk_pembelian', '>', 0)
+            ->select('pk.id_pengajuan', 'pk.id_cabang_pemohon', 'd.id_barang', 'd.id_baris_pengajuan',
+                'd.jumlah_untuk_pembelian as jumlah_pembelian', 'b.nama_barang', 'b.harga_beli')
+            ->orderByDesc('pk.id_pengajuan')->get() : [];
 
         if ($search) {
             $pengajuanQuery->where(function ($q) use ($search) {
@@ -97,6 +107,7 @@ class PengadaanController extends Controller
                 'u.username as diajukan_oleh',
                 'p.total_pembelian',
                 'p.status',
+                'p.status_pesanan',
                 'p.catatan'
             );
 
@@ -139,6 +150,9 @@ class PengadaanController extends Controller
                 $item->sisa_belum_diterima = max(0, $item->jumlah - $item->total_diterima_layak);
                 return $item;
             });
+            $po->ada_foto_bukti = Storage::disk('local')->exists(self::pathBukti($po->id_pembelian));
+            $po->bisa_pesan = self::bisaPesan($po);
+            $po->bisa_terima = self::bisaTerima($po);
             $po->items = $itemsEnhanced;
             $po->semua_diterima = $itemsEnhanced->isNotEmpty() && $itemsEnhanced->every(fn ($i) => $i->sisa_belum_diterima === 0);
             return $po;
@@ -180,6 +194,7 @@ class PengadaanController extends Controller
         return Inertia::render('pembelian/index', [
             'daftarPengajuan' => $daftarPengajuan,
             'daftarPo' => $poWithItems,
+            'pilihanPo' => $pilihanPo,
             'riwayatPenerimaan' => $riwayatPenerimaan,
             'suratSupplier' => SuratJalan::diizinkan() ? SuratJalan::withTrashed()
                 ->whereIn('id_penerimaan', $riwayatPenerimaan->pluck('id_penerimaan'))
@@ -201,17 +216,45 @@ class PengadaanController extends Controller
 
     public function simpanPengajuan(Request $request)
     {
+        // Pertahankan permintaan lama yang hanya mengirim satu barang.
+        if (!$request->has('items')) {
+            $request->merge(['items' => [$request->only('id_barang', 'jumlah')]]);
+        }
         $validated = $request->validate([
-            'id_barang' => 'required|string|exists:barang,id_barang',
-            'jumlah' => 'required|integer|min:1',
+            'items' => 'required|array|list|min:1',
+            'items.*.id_barang' => 'required|string|distinct:strict|exists:barang,id_barang',
+            'items.*.jumlah' => 'required|integer|min:1',
             'lokasi_pemohon' => 'required|string|max:50',
             'id_cabang_pemohon' => 'nullable|string|exists:toko,id_toko',
             'alasan' => 'required|string|max:255',
             'status' => 'nullable|in:draf,diajukan',
+            'dari_stok' => 'sometimes|boolean',
         ]);
 
         $initialStatus = $validated['status'] ?? 'diajukan';
-        [$idPengajuan] = PengajuanKebutuhanService::buat($validated);
+        $items = $validated['items'];
+        unset($validated['items']);
+        $ids = DB::transaction(function () use ($items, $validated) {
+            if (!empty($validated['dari_stok'])) {
+                abort_if(auth()->user()->role === 'pemilik', 403);
+                $cabang = $validated['id_cabang_pemohon'] ?? null;
+                $toko = DB::table('toko')->where('id_toko', $cabang)->where('is_active', 1)->lockForUpdate()->first();
+                if (!$toko || $toko->nama_toko !== $validated['lokasi_pemohon']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['lokasi_pemohon' => 'Periksa kembali cabang pemohon.']);
+                }
+                if (PengajuanKebutuhanService::aktifUntukStok()->where('pk.id_cabang_pemohon', $cabang)
+                    ->whereIn('pk.id_barang', array_column($items, 'id_barang'))->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'Pengajuan masih aktif. Muat ulang halaman untuk melihat status terbaru.']);
+                }
+            }
+            $ids = [];
+            foreach ($items as $item) {
+                $ids[] = PengajuanKebutuhanService::buat($validated + $item)[0];
+            }
+
+            return $ids;
+        });
+        $idPengajuan = implode(', ', $ids);
 
         $msg = $initialStatus === 'draf'
             ? "Pengajuan kebutuhan {$idPengajuan} disimpan sebagai draf."
@@ -497,16 +540,94 @@ class PengadaanController extends Controller
         return redirect()->back()->with('success', "Usulan Pembelian {$idPembelian} telah {$label} oleh Pemilik.");
     }
 
-    public function terbit(Request $request, string $po)
+    private static function bisaPesan(object $po): bool
+    {
+        return in_array($po->status, ['draf', 'disetujui'], true)
+            && in_array($po->status_pesanan, [null, '', 'draf', 'disetujui'], true);
+    }
+
+    private static function bisaTerima(object $po): bool
+    {
+        return $po->status === 'diterima_sebagian'
+            || ($po->status === 'disetujui' && $po->status_pesanan === 'dipesan');
+    }
+
+    private static function pathBukti(string $id): string
+    {
+        return 'bukti-pesanan/'.hash('sha256', $id);
+    }
+
+    private function cekAksesPesanan(Request $request, object $row): void
+    {
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['pemilik', 'admin'], true)
+            || ($user->role === 'gudang' && $user->id_cabang && $row->id_cabang_penerima === $user->id_cabang), 403);
+    }
+
+    public function buktiPesanan(Request $request, string $po)
     {
         $row = DB::table('pembelian')->where('id_pembelian', $po)->firstOrFail();
-        abort_unless(in_array($request->user()->role, ['pemilik', 'admin'], true) || $row->id_cabang_penerima === $request->user()->id_cabang, 403);
-        if (!DB::table('supplier')->where('id_supplier', $row->id_supplier)->where('is_active', 1)->exists()) {
-            return back()->withErrors(['supplier' => 'Supplier sudah tidak aktif.']);
-        }
-        $ok = DB::table('pembelian')->where('id_pembelian', $po)->where('status', 'draf')
-            ->update(['status' => 'disetujui', 'status_pesanan' => 'dipesan', 'tanggal_pembelian' => today()]);
-        return $ok ? back()->with('success', 'Pemesanan dikonfirmasi.') : back()->withErrors(['po' => 'PO sudah diproses.']);
+        $this->cekAksesPesanan($request, $row);
+        $path = self::pathBukti($row->id_pembelian);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, 'bukti-pesanan', [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function terbit(Request $request, string $po)
+    {
+        $request->mergeIfMissing(['tanggal_pesan' => today()->toDateString()]);
+        $data = $request->validate([
+            'tanggal_pesan' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'estimasi' => 'nullable|date_format:Y-m-d|after_or_equal:tanggal_pesan',
+            'referensi' => 'nullable|string|max:150',
+            'foto_bukti' => 'nullable|file|max:5120|image|mimes:jpg,jpeg,png,webp',
+        ], [
+            'foto_bukti.max' => 'Ukuran foto maksimal 5 MB.',
+            'foto_bukti.image' => 'Pilih foto JPG, PNG, atau WebP.',
+            'foto_bukti.mimes' => 'Pilih foto JPG, PNG, atau WebP.',
+        ]);
+
+        return DB::transaction(function () use ($request, $po, $data) {
+            $row = DB::table('pembelian')->where('id_pembelian', $po)->lockForUpdate()->firstOrFail();
+            $user = $request->user();
+            $this->cekAksesPesanan($request, $row);
+            if (!self::bisaPesan($row)) {
+                return back()->withErrors(['po' => 'PO belum disetujui atau sudah diproses.']);
+            }
+            if (!DB::table('supplier')->where('id_supplier', $row->id_supplier)->where('is_active', 1)->exists()) {
+                return back()->withErrors(['supplier' => 'Supplier sudah tidak aktif.']);
+            }
+
+            $tanggal = $data['tanggal_pesan'];
+            $catatan = array_filter([
+                $row->catatan,
+                "Dipesan tanggal {$tanggal} (konfirmasi oleh {$user->username})",
+                !empty($data['estimasi']) ? 'Estimasi tiba ' . $data['estimasi'] : null,
+                !empty($data['referensi']) ? 'Referensi bukti ' . $data['referensi'] : null,
+            ], fn ($line) => $line !== null && $line !== '');
+            DB::table('pembelian')->where('id_pembelian', $po)->update([
+                'status' => 'disetujui',
+                'status_pesanan' => 'dipesan',
+                'tanggal_pembelian' => $tanggal,
+                'catatan' => implode("\n", $catatan),
+            ]);
+
+            if (isset($data['foto_bukti'])) {
+                $path = self::pathBukti($row->id_pembelian);
+                if (!Storage::disk('local')->putFileAs(dirname($path), $data['foto_bukti'], basename($path))) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'foto_bukti' => 'Foto gagal disimpan. Silakan coba lagi.',
+                    ]);
+                }
+            }
+
+            return back()->with('success', 'Pemesanan dikonfirmasi. Catat penerimaan saat barang tiba.');
+        });
     }
 
     public function buatPo(Request $request)
@@ -516,9 +637,9 @@ class PengadaanController extends Controller
             'id_cabang_penerima' => 'nullable|string|exists:toko,id_toko',
             'tanggal_pembelian' => 'required|date',
             'catatan' => 'nullable|string|max:255',
-            'items' => 'required|array|size:1',
-            'items.*.id_barang' => 'required|string|exists:barang,id_barang',
-            'items.*.id_baris_pengajuan' => 'required|string|exists:detail_pengajuan_kebutuhan,id_baris_pengajuan',
+            'items' => 'required|array|list|min:1',
+            'items.*.id_barang' => 'required|string|distinct:strict|exists:barang,id_barang',
+            'items.*.id_baris_pengajuan' => 'required|string|distinct:strict|exists:detail_pengajuan_kebutuhan,id_baris_pengajuan',
             'items.*.jumlah' => 'required|integer|min:1',
             'items.*.harga_beli' => 'required|numeric|min:0',
         ]);
@@ -541,15 +662,17 @@ class PengadaanController extends Controller
         $initialStatus = 'draf';
 
         DB::transaction(function () use ($idPo, $validated, $validUser, $idCabangPenerima, $totalPembelian, $initialStatus) {
-            $item = $validated['items'][0];
-            $line = DB::table('detail_pengajuan_kebutuhan')->where('id_baris_pengajuan', $item['id_baris_pengajuan'])->lockForUpdate()->firstOrFail();
-            $req = DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $line->id_pengajuan)->lockForUpdate()->firstOrFail();
-            if ($req->id_cabang_pemohon !== $idCabangPenerima || $req->id_pembelian || $req->status !== 'dalam pemenuhan'
-                || !in_array($line->status_keputusan, ['disetujui', 'sebagian']) || $line->id_barang !== $item['id_barang']
-                || (int) $line->jumlah_untuk_pembelian !== (int) $item['jumlah']) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Gunakan jumlah pembelian dari persetujuan yang belum dipesan pada cabang ini.']);
+            $ids = [];
+            foreach (collect($validated['items'])->sortBy('id_baris_pengajuan') as $item) {
+                $line = DB::table('detail_pengajuan_kebutuhan')->where('id_baris_pengajuan', $item['id_baris_pengajuan'])->lockForUpdate()->firstOrFail();
+                $req = DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $line->id_pengajuan)->lockForUpdate()->firstOrFail();
+                if ($req->id_cabang_pemohon !== $idCabangPenerima || $req->id_pembelian || $req->status !== 'dalam pemenuhan'
+                    || !in_array($line->status_keputusan, ['disetujui', 'sebagian'], true) || $line->id_barang !== $item['id_barang']
+                    || (int) $line->jumlah_untuk_pembelian !== (int) $item['jumlah']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Gunakan jumlah pembelian dari persetujuan yang belum dipesan pada cabang ini.']);
+                }
+                $ids[] = $req->id_pengajuan;
             }
-            DB::table('pengajuan_kebutuhan')->where('id_pengajuan', $req->id_pengajuan)->update(['id_pembelian' => $idPo, 'updated_at' => now()]);
             DB::table('pembelian')->insert([
                 'id_pembelian' => $idPo,
                 'nomor_pesanan' => $idPo,
@@ -561,8 +684,10 @@ class PengadaanController extends Controller
                 'total_pembelian' => $totalPembelian,
                 'status' => $initialStatus,
                 'status_pesanan' => $initialStatus,
-                'catatan' => "[Pengajuan {$req->id_pengajuan}] ".($validated['catatan'] ?? ''),
+                'catatan' => '[Pengajuan '.implode(', ', $ids).'] '.($validated['catatan'] ?? ''),
             ]);
+
+            DB::table('pengajuan_kebutuhan')->whereIn('id_pengajuan', $ids)->update(['id_pembelian' => $idPo, 'updated_at' => now()]);
 
             $index = 1;
             foreach ($validated['items'] as $item) {
@@ -621,8 +746,8 @@ class PengadaanController extends Controller
                     throw new Exception('Data PO tidak ditemukan.');
                 }
 
-                if (!in_array($po->status, ['disetujui', 'diterima_sebagian'])) {
-                    throw new Exception('Hanya PO dengan status Disetujui Pemilik yang dapat diproses penerimaan barangnya.');
+                if (!self::bisaTerima($po)) {
+                    throw new Exception('Konfirmasi pemesanan ke supplier sebelum mencatat penerimaan barang.');
                 }
 
                 $detailQuery = DB::table('detail_pembelian')->where('id_pembelian', $po->id_pembelian);
@@ -748,12 +873,15 @@ class PengadaanController extends Controller
                     'status_pesanan' => $newPoStatus,
                 ]);
 
-                $pengajuanTerkait = DB::table('pengajuan_kebutuhan')
+                if (!$semuaLengkap) {
+                    return;
+                }
+                $pengajuanList = DB::table('pengajuan_kebutuhan')
                     ->where('id_pembelian', $po->id_pembelian)
                     ->where('status', 'dalam pemenuhan')
-                    ->first();
+                    ->get();
 
-                if ($pengajuanTerkait && $newPoStatus === 'diterima') {
+                foreach ($pengajuanList as $pengajuanTerkait) {
                     $transferSelesai = true;
                     if ($pengajuanTerkait->id_transfer) {
                         $trf = DB::table('transfer_barang')->where('id_transfer', $pengajuanTerkait->id_transfer)->first();

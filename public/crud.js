@@ -125,13 +125,6 @@ const ARC = {
     // ---- PENGGUNA ----
     penggunaKey: 'arc_pengguna2',
     loadPengguna() {
-        if (!this._load(this.penggunaKey).length) {
-            // seed default accounts
-            this._save(this.penggunaKey, [
-                { id: 'USR-001', username: 'admin_ar',    role: 'pemilik', password: 'admin123' },
-                { id: 'USR-002', username: 'gudang_atox', role: 'gudang',  password: 'gudang123' }
-            ]);
-        }
         return this.getAll(this.penggunaKey);
     },
     savePengguna(data)          { return this.create(this.penggunaKey, data); },

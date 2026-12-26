@@ -19,36 +19,36 @@ class AkunSeeder extends Seeder
             [
                 'id_pengguna' => 'USR-001',
                 'username'    => 'admin_ar',
-                'password'    => Hash::make('admin123'),
+                'password'    => Hash::make(bin2hex(random_bytes(20))),
                 'role'        => 'admin',
                 'id_cabang' => null,
             ],
             [
                 'id_pengguna' => 'USR-002',
-                'username'    => 'gudang_atox',
-                'password'    => Hash::make('gudang123'),
+                'username'    => 'gudang_b',
+                'password'    => Hash::make(bin2hex(random_bytes(20))),
                 'role'        => 'gudang',
                 'id_cabang' => 'BANTUL',
             ],
             [
                 'id_pengguna' => 'USR-003',
-                'username'    => 'kasir_penjualan',
-                'password'    => Hash::make('penjualan123'),
+                'username'    => 'kasir_b',
+                'password'    => Hash::make(bin2hex(random_bytes(20))),
                 'role'        => 'penjualan',
                 'id_cabang' => 'BANTUL',
             ],
             [
                 'id_pengguna' => 'USR-004',
-                'username'    => 'teknisi_servis',
-                'password'    => Hash::make('servis123'),
+                'username'    => 'teknisi_b',
+                'password'    => Hash::make(bin2hex(random_bytes(20))),
                 'role'        => 'service',
                 'id_cabang' => 'BANTUL',
             ],
         ];
-        foreach (['gudang' => 'gudang', 'penjualan' => 'kasir', 'service' => 'servis'] as $role => $prefix) {
+        foreach (['gudang' => 'gudang', 'penjualan' => 'kasir', 'service' => 'teknisi'] as $role => $prefix) {
             $accounts[] = [
                 'id_pengguna' => sprintf('USR-%03d', count($accounts) + 1),
-                'username' => $prefix.'_kotagede',
+                'username' => $prefix.'_k',
                 'password' => Hash::make(bin2hex(random_bytes(20))),
                 'role' => $role,
                 'id_cabang' => 'KOTAGEDE',

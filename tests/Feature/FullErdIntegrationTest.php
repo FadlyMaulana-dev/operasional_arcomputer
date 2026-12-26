@@ -60,7 +60,7 @@ class FullErdIntegrationTest extends OperationalTestCase
 
     public function test_login_mengikuti_cabang_akun(): void
     {
-        $user = User::where('username', 'gudang_kotagede')->firstOrFail();
+        $user = User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail();
         $password = bin2hex(random_bytes(12));
         $user->update(['password' => $password]);
         $login = ['username' => $user->username, 'password' => $password, 'id_cabang' => 'BANTUL'];
@@ -473,7 +473,7 @@ class FullErdIntegrationTest extends OperationalTestCase
 
         // 1. Transfer: ajukan -> kirim -> terima berselisih -> pemilik selesaikan
         $this->actingAs($gudang);
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post('/stok/transfer', [
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post('/stok/transfer', [
             'id_barang' => $barang->id_barang,
             'lokasi_asal' => $pusat->nama_toko,
             'lokasi_tujuan' => $cabangLain->nama_toko,
@@ -496,7 +496,7 @@ class FullErdIntegrationTest extends OperationalTestCase
 
         $this->assertEquals($stokPusatAwal - 5, InventoryService::getStokByLokasiPenyimpanan($barang->id_barang, $lokasiPusat->id_lokasi));
 
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("/stok/transfer/{$trf->id_transfer}/terima", [
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post("/stok/transfer/{$trf->id_transfer}/terima", [
             'jumlah_terima_layak' => 4,
             'jumlah_rusak' => 1,
             'jumlah_kurang' => 0,
@@ -800,7 +800,7 @@ class FullErdIntegrationTest extends OperationalTestCase
         ])->assertSessionHas('success');
         $receipt = PenerimaanBarang::where('id_pembelian', $po->id_pembelian)->firstOrFail();
         $supplierUrl = "/surat-jalan/supplier/{$receipt->id_penerimaan}";
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post('/stok/transfer', [
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post('/stok/transfer', [
             'id_barang' => $barang->id_barang,
             'lokasi_asal' => 'Cabang Bantul (Pusat)',
             'lokasi_tujuan' => 'Cabang Kotagede',
@@ -828,7 +828,7 @@ class FullErdIntegrationTest extends OperationalTestCase
         $docs = SuratJalan::whereIn('pengiriman_id', DB::table('pengiriman_transfer')->where('id_transfer', $transfer->id_transfer)->select('id'))->orderBy('id')->get();
         $this->assertCount(2, $docs);
         $this->assertNotSame($docs[0]->nomor, $docs[1]->nomor);
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("$url/terima", ['jumlah_terima_layak' => 3, 'total_kirim' => 3, 'id_lokasi_tujuan' => $tujuan->id_lokasi])->assertSessionHas('success');
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post("$url/terima", ['jumlah_terima_layak' => 3, 'total_kirim' => 3, 'id_lokasi_tujuan' => $tujuan->id_lokasi])->assertSessionHas('success');
         $this->get("/surat-jalan/{$docs[0]->id}/unduh")->assertNotFound();
         $this->actingAs($warehouse);
 
@@ -984,7 +984,7 @@ class FullErdIntegrationTest extends OperationalTestCase
         ])->assertSessionHas('success');
         $id = TransferBarang::where('id_barang', $barang)->firstOrFail()->id_transfer;
         $this->approveTransfer($id);
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("/stok/transfer/$id/kirim", ['jumlah_kirim' => 2, 'kurir' => 'Kurir Uji'])->assertSessionHas('success');
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post("/stok/transfer/$id/kirim", ['jumlah_kirim' => 2, 'kurir' => 'Kurir Uji'])->assertSessionHas('success');
         $this->assertSame(4, $balance('KTG-R01'));
         $this->assertSame(6, $balance('BTL-R01'));
         $this->actingAs($gudang)->post("/stok/transfer/$id/terima", ['jumlah_terima_layak' => 2])->assertSessionHas('success');
@@ -1047,7 +1047,7 @@ class FullErdIntegrationTest extends OperationalTestCase
         $transfer = TransferBarang::where('id_barang', $barang)->firstOrFail();
         $this->approveTransfer($transfer->id_transfer);
         $this->actingAs($gudang)->post("/stok/transfer/{$transfer->id_transfer}/kirim", ['kurir' => 'Uji', 'jumlah_kirim' => 1])->assertSessionHas('success');
-        $this->actingAs(User::where('username', 'gudang_kotagede')->firstOrFail())->post("/stok/transfer/{$transfer->id_transfer}/terima", ['jumlah_terima_layak' => 1])->assertSessionHas('success');
+        $this->actingAs(User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail())->post("/stok/transfer/{$transfer->id_transfer}/terima", ['jumlah_terima_layak' => 1])->assertSessionHas('success');
         $notices = $this->actingAs($local['penjualan'])->getJson('/notifikasi')->assertJsonPath('unread', 4)->json('items');
         foreach (['Diterima layak', 'Dikirim', 'Keputusan Disetujui', 'Diminta'] as $i => $step) {
             foreach ([$step, 'Bantul', 'Kotagede', $transfer->id_transfer] as $text) {

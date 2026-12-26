@@ -51,10 +51,10 @@ class FortifyServiceProvider extends ServiceProvider
             }
             $role = $user->role === 'servise' ? 'service' : $user->role;
             if ($request->filled('role') && $request->input('role') !== $role) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'Pilih peran yang sesuai dengan akun Anda.']);
+                throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'Permintaan masuk tidak valid.']);
             }
             if (!$user->cabangAktif()) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['username' => 'Hubungi Pemilik untuk menetapkan cabang aktif.']);
+                throw \Illuminate\Validation\ValidationException::withMessages(['username' => 'Cabang akun belum aktif. Hubungi pengelola sistem.']);
             }
             // Tujuan sebelum login bisa berasal dari akun lain di browser yang sama.
             if ($role !== 'pemilik' && $request->hasSession() && ! $request->wantsJson()) {

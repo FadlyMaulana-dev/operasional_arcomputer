@@ -12,14 +12,14 @@ function getRoleBadgeStyle(role: string) {
         case 'admin':
             return { label: 'Admin', color: 'bg-sky-50 text-sky-700 border-sky-200' };
         case 'pemilik':
-            return { label: 'Pemilik Toko', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+            return { label: 'Pemilik', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
         case 'gudang':
-            return { label: 'Staf Gudang (Karyawan)', color: 'bg-blue-50 text-blue-700 border-blue-200' };
+            return { label: 'Gudang', color: 'bg-blue-50 text-blue-700 border-blue-200' };
         case 'penjualan':
-            return { label: 'Kasir Penjualan', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+            return { label: 'Kasir', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
         case 'service':
         case 'servise':
-            return { label: 'Teknisi Servis', color: 'bg-amber-50 text-amber-700 border-amber-200' };
+            return { label: 'Teknisi', color: 'bg-amber-50 text-amber-700 border-amber-200' };
         default:
             return { label: role || 'Karyawan', color: 'bg-slate-100 text-slate-700 border-slate-200' };
     }
@@ -41,7 +41,7 @@ export function AppSidebarHeader({
                 <div className="hidden min-w-0 md:block">
                     <Breadcrumbs breadcrumbs={breadcrumbs} />
                 </div>
-                <span className="truncate text-sm font-semibold md:hidden">{breadcrumbs.at(-1)?.title}</span>
+                <span className="truncate text-sm font-semibold md:hidden">{breadcrumbs.at(-1)?.title || 'AR Computer'}</span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-4">

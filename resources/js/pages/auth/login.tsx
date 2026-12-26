@@ -2,16 +2,11 @@ import { Form, Head, Link } from '@inertiajs/react';
 import {
     ArrowRight,
     CheckCircle2,
-    Info,
     Lock,
-    Shield,
-    ShoppingBag,
-    Store,
     UserCheck,
-    Wrench,
 } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import type {KeyboardEvent, ReactNode} from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import AppLogoIcon from '@/components/app-logo-icon';
 import InputError from '@/components/input-error';
@@ -29,36 +24,6 @@ type Props = {
     canResetPassword: boolean;
 };
 
-type Role = 'admin' | 'pemilik' | 'gudang' | 'service' | 'penjualan';
-
-const roleList = [
-    { id: 'admin' as Role, label: 'Admin', desc: 'Kelola operasional, pengguna, dan laporan seluruh cabang.', icon: Store },
-    {
-        id: 'pemilik' as Role,
-        label: 'Pemilik',
-        desc: 'Ringkasan usaha dan persetujuan pembelian, transfer, serta opname.',
-        icon: Shield,
-    },
-    {
-        id: 'gudang' as Role,
-        label: 'Gudang',
-        desc: 'Katalog barang, stok cabang Anda, transfer, dan opname.',
-        icon: Store,
-    },
-    {
-        id: 'penjualan' as Role,
-        label: 'Kasir',
-        desc: 'Penjualan kasir (POS) dan data pelanggan.',
-        icon: ShoppingBag,
-    },
-    {
-        id: 'service' as Role,
-        label: 'Teknisi',
-        desc: 'Penerimaan unit servis, diagnosa, dan sparepart.',
-        icon: Wrench,
-    },
-];
-
 const css = `
 .arl {
     --bg: #f3f6fc;
@@ -68,7 +33,6 @@ const css = `
     --line: #dfe5f0;
     --field: #f6f8fc;
     --brand: #1f4bea;
-    --brand-soft: #e9efff;
     --hero: #1536c4;
     --amber: #ffc53d;
     --amber-ink: #5c4200;
@@ -93,7 +57,6 @@ const css = `
     --line: #202c44;
     --field: #131c30;
     --brand: #5b83ff;
-    --brand-soft: #16254d;
     --hero: #0f2a9e;
 }
 .arl *, .arl *::before, .arl *::after { box-sizing: border-box; }
@@ -232,41 +195,6 @@ const css = `
     font-weight: 600;
 }
 
-.arl-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.arl-role {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    min-width: 0;
-    padding: 12px;
-    border-radius: 14px;
-    border: 1.5px solid var(--line);
-    background: var(--field);
-    color: var(--ink);
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
-    transition: border-color 0.15s, background 0.15s, transform 0.15s;
-}
-.arl-role:hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
-.arl-role:active:not(:disabled) { transform: scale(0.98); }
-.arl-role[aria-checked='true'] { border-color: var(--brand); background: var(--brand-soft); }
-.arl-role-ico {
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--muted);
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-.arl-role[aria-checked='true'] .arl-role-ico { background: var(--brand); border-color: var(--brand); color: #fff; }
-.arl-role-name { font-size: 14px; font-weight: 700; }
-.arl-role-desc { margin-top: 10px; min-height: 40px; font-size: 14px; line-height: 1.45; color: var(--muted); }
-
 .arl-field { position: relative; }
 .arl-field > svg {
     position: absolute;
@@ -326,24 +254,24 @@ const css = `
 .arl .arl-submit:disabled { opacity: 0.75; }
 .arl-submit-in { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
-.arl-note {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 14px;
-    border-radius: 12px;
-    background: var(--field);
-    border: 1px solid var(--line);
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--muted);
-}
-.arl-note svg { flex: none; margin-top: 2px; width: 18px; height: 18px; color: var(--brand); }
-.arl-note strong { color: var(--ink); }
-
 .arl button:focus-visible, .arl a:focus-visible, .arl [role='checkbox']:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+    .arl-wrap { grid-template-rows: auto 1fr; background: var(--surface); }
+    .arl-hero {
+        gap: 18px;
+        padding: 24px 22px 44px;
+        background: linear-gradient(120deg, #102880, #244bdd);
+    }
+    .arl-title { max-width: 21ch; font-size: clamp(23px, 6vw, 30px); }
+    .arl-side { position: relative; align-items: flex-start; margin-top: -22px; border-radius: 22px 22px 0 0; }
+    .arl-box { margin-block: 0; }
+    .arl-h2 { font-size: 28px; }
+    .arl-form { gap: 16px; margin-top: 22px; }
+    .arl .arl-input { font-size: 16px; }
 }
 
 /* ---------- Desktop ---------- */
@@ -358,15 +286,6 @@ const css = `
     .arl-preview .arl-card { animation: arl-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
     .arl-preview .arl-card-service { animation-delay: 0.18s; }
 }
-@media (max-width: 479px) {
-    .arl-role { flex-direction: row; align-items: center; padding: 9px; gap: 7px; }
-    .arl-role:last-child { grid-column: 1 / -1; }
-}
-@media (min-width: 480px) {
-    .arl-roles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .arl-role { align-items: center; padding-inline: 4px; }
-    .arl-role-name { font-size: 13px; }
-}
 @keyframes arl-rise {
     from { opacity: 0; transform: translateY(18px); }
     to { opacity: 1; transform: none; }
@@ -379,10 +298,8 @@ const css = `
 const subscribe = () => () => {};
 
 export default function Login({ status, canResetPassword }: Props) {
-    const [selectedRole, setSelectedRole] = useState<Role>('admin');
     const mounted = useSyncExternalStore(subscribe, () => true, () => false);
     const currentYear = new Date().getFullYear();
-    const activeRole = roleList.find((r) => r.id === selectedRole) ?? roleList[0];
 
     // Dirender ke document.body agar tidak terpengaruh layout/CSS induk mana pun.
     useEffect(() => {
@@ -393,27 +310,6 @@ export default function Login({ status, canResetPassword }: Props) {
             document.body.style.overflow = previous;
         };
     }, []);
-
-    const onRoleKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-        const step: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-        let next = index;
-
-        if (event.key in step) {
-            next = (index + step[event.key] + roleList.length) % roleList.length;
-        } else if (event.key === 'Home') {
-            next = 0;
-        } else if (event.key === 'End') {
-            next = roleList.length - 1;
-        } else {
-            return;
-        }
-
-        event.preventDefault();
-        setSelectedRole(roleList[next].id);
-        event.currentTarget.parentElement
-            ?.querySelectorAll<HTMLButtonElement>('button[role=radio]')[next]
-            ?.focus();
-    };
 
     const page = (
         <div className="arl">
@@ -454,9 +350,9 @@ export default function Login({ status, canResetPassword }: Props) {
                     </div>
 
                     <div>
-                        <h1 className="arl-title">Stok, kasir, dan servis dalam satu layar.</h1>
+                        <h1 className="arl-title">Stok, penjualan, dan servis dalam satu layar.</h1>
                         <p className="arl-lead">
-                            Pantau persediaan semua cabang, layani pelanggan di kasir, dan lacak pekerjaan teknisi
+                            Pantau persediaan semua cabang, catat penjualan, dan lacak progres servis
                             tanpa berpindah aplikasi.
                         </p>
                     </div>
@@ -470,7 +366,7 @@ export default function Login({ status, canResetPassword }: Props) {
                             <div className="arl-row">
                                 <div>
                                     <b>RAM DDR5 16 GB</b>
-                                    <small>Gudang pusat</small>
+                                    <small>Cabang pusat</small>
                                 </div>
                                 <div className="arl-qty">
                                     <span className="arl-bar"><i style={{ width: '78%' }} /></span>
@@ -490,7 +386,7 @@ export default function Login({ status, canResetPassword }: Props) {
                             <div className="arl-row">
                                 <div>
                                     <b>Charger laptop 65 W</b>
-                                    <small>Etalase kasir</small>
+                                    <small>Etalase depan</small>
                                 </div>
                                 <div className="arl-qty">
                                     <span className="arl-bar"><i style={{ width: '92%' }} /></span>
@@ -526,7 +422,7 @@ export default function Login({ status, canResetPassword }: Props) {
                 <section className="arl-side">
                     <div className="arl-box">
                         <h2 className="arl-h2">Masuk</h2>
-                        <p className="arl-sub">Pilih peran dan masuk dengan akun Anda. Cabang mengikuti penugasan akun.</p>
+                        <p className="arl-sub">Masukkan nama pengguna dan kata sandi Anda.</p>
 
                         {status && (
                             <div role="status" className="arl-flash">
@@ -544,44 +440,6 @@ export default function Login({ status, canResetPassword }: Props) {
                         >
                             {({ processing, errors }) => (
                                 <>
-                                    {/* Peran */}
-                                    <div>
-                                        <span className="arl-label" id="arl-role-label">Peran</span>
-                                        <input type="hidden" name="role" value={selectedRole} />
-                                        <div
-                                            className="arl-roles"
-                                            role="radiogroup"
-                                            aria-labelledby="arl-role-label"
-                                            aria-describedby={errors.role ? 'role-error' : undefined}
-                                        >
-                                            {roleList.map((role, index) => {
-                                                const Icon = role.icon;
-                                                const isSelected = selectedRole === role.id;
-
-                                                return (
-                                                    <button
-                                                        key={role.id}
-                                                        type="button"
-                                                        role="radio"
-                                                        aria-checked={isSelected}
-                                                        tabIndex={isSelected ? 0 : -1}
-                                                        disabled={processing}
-                                                        className="arl-role"
-                                                        onClick={() => setSelectedRole(role.id)}
-                                                        onKeyDown={(event) => onRoleKey(event, index)}
-                                                    >
-                                                        <span className="arl-role-ico">
-                                                            <Icon size={18} />
-                                                        </span>
-                                                        <span className="arl-role-name">{role.label}</span>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <p className="arl-role-desc" aria-live="polite">{activeRole.desc}</p>
-                                        <InputError id="role-error" message={errors.role} />
-                                    </div>
-
                                     {/* Nama pengguna */}
                                     <div>
                                         <Label htmlFor="username" className="arl-label">Nama pengguna</Label>
@@ -654,14 +512,6 @@ export default function Login({ status, canResetPassword }: Props) {
                                             </span>
                                         )}
                                     </Button>
-
-                                    {/* Info */}
-                                    <div className="arl-note">
-                                        <Info aria-hidden="true" />
-                                        <p>
-                                            Belum punya akun? Akun baru hanya bisa dibuat oleh <strong>Pemilik</strong>.
-                                        </p>
-                                    </div>
                                 </>
                             )}
                         </Form>

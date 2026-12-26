@@ -44,6 +44,29 @@ class InventoryModuleTest extends OperationalTestCase
         ]);
     }
 
+    public function test_pengajuan_stok_minimum_per_cabang(): void
+    {
+        $barang = $this->item->id_barang;
+        DB::table('pengajuan_kebutuhan')->where('id_barang', $barang)
+            ->where('id_cabang_pemohon', 'BANTUL')->update(['status' => 'selesai']);
+        $data = ['id_barang' => $barang, 'jumlah' => 5, 'alasan' => 'Stok habis',
+            'id_cabang_pemohon' => 'BANTUL', 'lokasi_pemohon' => Toko::getPusat()->nama_toko,
+            'dari_stok' => true, 'status' => 'diajukan'];
+        $url = '/stok?tab=kritis';
+        $before = $this->balance();
+        $this->from($url)->post('/pengadaan/pengajuan', $data)->assertSessionHasNoErrors()->assertRedirect($url);
+        $this->get($url)->assertInertia(fn ($page) => $page->where('pengajuanAktif', fn ($rows) =>
+            collect($rows)->contains(fn ($row) => $row['id_barang'] === $barang && $row['status'] === 'diajukan')));
+        $this->post('/pengadaan/pengajuan', $data)->assertSessionHasErrors('status');
+        $this->assertSame($before, $this->balance());
+        DB::table('pengajuan_kebutuhan')->where('id_barang', $barang)
+            ->where('id_cabang_pemohon', 'BANTUL')->update(['status' => 'selesai']);
+        $this->get($url)->assertInertia(fn ($page) => $page->where('terpenuhiTerakhir', fn ($rows) =>
+            collect($rows)->contains('id_barang', $barang)));
+        $this->post('/pengadaan/pengajuan', $data)->assertSessionHasNoErrors();
+        $this->actingAs(User::whereRole('pemilik')->firstOrFail())->post('/pengadaan/pengajuan', $data)->assertForbidden();
+    }
+
     public function test_pengajuan_dan_po_tidak_mengubah_stok(): void
     {
         $initial = $this->balance();
@@ -66,6 +89,24 @@ class InventoryModuleTest extends OperationalTestCase
         $this->assertSame($initial, $this->balance());
     }
 
+    public function test_po_disetujui_harus_dipesan_sebelum_penerimaan_bertahap(): void
+    {
+        $initial = $this->balance();
+        $id = $this->order($this->item, 6, false)->id_pembelian;
+        DB::table('pembelian')->where('id_pembelian', $id)->update([
+            'status' => 'disetujui', 'status_pesanan' => 'disetujui',
+        ]);
+        $this->receive($id, 4)->assertSessionHasErrors('penerimaan');
+        $this->assertSame($initial, $this->balance());
+        $this->assertDatabaseMissing('penerimaan_barang', ['id_pembelian' => $id]);
+        $this->post("/pengadaan/po/{$id}/terbit")->assertSessionHas('success');
+        $this->receive($id, 4)->assertSessionHas('success');
+        $this->assertSame($initial + 4, $this->balance());
+        $this->receive($id, 2)->assertSessionHas('success');
+        $this->assertSame($initial + 6, $this->balance());
+        $this->assertDatabaseHas('pembelian', ['id_pembelian' => $id, 'status' => 'diterima']);
+    }
+
     public function test_penerimaan_sebagian_memperbarui_stok_layak_dan_sisa_pesanan(): void
     {
         $initial = $this->balance();
@@ -84,7 +125,7 @@ class InventoryModuleTest extends OperationalTestCase
     {
         $this->seedStock();
         $target = LokasiPenyimpanan::where('id_cabang', 'KOTAGEDE')->where('kode_lokasi', 'like', '%-GDG')->firstOrFail();
-        $receiver = User::where('username', 'gudang_kotagede')->firstOrFail();
+        $receiver = User::whereRole('gudang')->where('id_cabang', 'KOTAGEDE')->firstOrFail();
         $origin = $this->balance();
         $destination = $this->balance($target);
         $this->actingAs($receiver)->post('/stok/transfer', [

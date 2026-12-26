@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use App\Services\PengajuanKebutuhanService;
 
 class StokBarangController extends Controller
 {
@@ -208,6 +209,19 @@ class StokBarangController extends Controller
         $kategoriList = DB::table('kategori')->orderBy('nama_kategori')->get();
 
         return Inertia::render('stok/index', [
+            'terpenuhiTerakhir' => $tab === 'kritis' ? DB::table('pengajuan_kebutuhan')
+                ->whereIn('id_pengajuan', DB::table('pengajuan_kebutuhan')
+                    ->selectRaw('MAX(id_pengajuan)')
+                    ->whereIn('id_cabang_pemohon', $daftarToko->pluck('id_toko'))
+                    ->whereIn('id_barang', $stok_barang->pluck('id_barang'))
+                    ->groupBy('id_cabang_pemohon', 'id_barang'))
+                ->where('status', 'selesai')->get(['id_barang', 'id_cabang_pemohon', 'id_pengajuan']) : [],
+            'pengajuanAktif' => $tab === 'kritis' ? PengajuanKebutuhanService::aktifUntukStok()
+                ->whereIn('pk.id_cabang_pemohon', $daftarToko->pluck('id_toko'))
+                ->whereIn('pk.id_barang', $stok_barang->pluck('id_barang'))
+                ->orderByDesc('pk.created_at')
+                ->get(['pk.id_cabang_pemohon', 'pk.id_barang', 'pk.id_pengajuan', 'pk.status', 'pk.id_pembelian', 'pk.id_transfer'])
+                ->unique(fn ($row) => [$row->id_cabang_pemohon, $row->id_barang])->values() : [],
             'stok_barang' => $stok_per_toko,
             'userBranch' => $branch,
             'tokoTransfer' => SuratJalan::diizinkan() ? $tokoTransfer : [],
